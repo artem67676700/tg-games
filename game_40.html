@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Змійка</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            touch-action: none;
+        }
+        body {
+            background-color: #1a1a1a;
+            color: #ffffff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            padding: 20px 0;
+        }
+        .header {
+            text-align: center;
+        }
+        h1 {
+            font-size: 1.5rem;
+            margin-bottom: 5px;
+            color: #4CAF50;
+        }
+        .score-board {
+            font-size: 1.2rem;
+            font-weight: bold;
+        }
+        .canvas-container {
+            position: relative;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            border: 4px solid #333;
+            border-radius: 8px;
+            overflow: hidden;
+            background-color: #111;
+        }
+        canvas {
+            display: block;
+            background-color: #111;
+        }
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(3, 70px);
+            grid-template-rows: repeat(2, 60px);
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 10px;
+        }
+        .btn {
+            background-color: #333;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .btn:active {
+            background-color: #4CAF50;
+            transform: scale(0.95);
+        }
+        #btn-up { grid-column: 2; grid-row: 1; }
+        #btn-left { grid-column: 1; grid-row: 2; }
+        #btn-down { grid-column: 2; grid-row: 2; }
+        #btn-right { grid-column: 3; grid-row: 2; }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 10;
+        }
+        .overlay h2 {
+            font-size: 2rem;
+            margin-bottom: 15px;
+            color: #ff5252;
+        }
+        .overlay p {
+            font-size: 1.1rem;
+            margin-bottom: 20px;
+        }
+        .start-btn {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            border-radius: 25px;
+            font-weight: bold;
+            box-shadow: 0 4px 10px rgba(76, 175, 80, 0.4);
+        }
+        .start-btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>ЗМІЙКА</h1>
+        <div class="score-board">Рахунок: <span id="score">0</span></div>
+    </div>
+
+    <div class="canvas-container" id="canvasContainer">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="startScreen" class="overlay">
+            <h2>ЗМІЙКА</h2>
+            <p>Керуй свайпами по екрану або кнопками знизу.</p>
+            <button class="start-btn" id="startBtn">ГРАТИ</button>
+        </div>
+
+        <div id="gameOverScreen" class="overlay" style="display: none;">
+            <h2>ГРА ЗАВЕРШЕНА</h2>
+            <p>Ваш рахунок: <span id="finalScore">0</span></p>
+            <button class="start-btn" id="restartBtn">ЩЕ РАЗ</button>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn" id="btn-up">⬆️</button>
+        <button class="btn" id="btn-left">⬅️</button>
+        <button class="btn" id="btn-down">⬇️</button>
+        <button class="btn" id="btn-right">➡️</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const finalScoreElement = document.getElementById('finalScore');
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const canvasContainer = document.getElementById('canvasContainer');
+
+        // Розмір сітки
+        const gridSize = 20;
+        let tileCountX = 18;
+        let tileCountY = 18;
+
+        function resizeCanvas() {
+            const maxDim = Math.min(window.innerWidth - 40, window.innerHeight - 250, 400);
+            canvas.width = Math.floor(maxDim / gridSize) * gridSize;
+            canvas.height = canvas.width;
+            tileCountX = canvas.width / gridSize;
+            tileCountY = canvas.height / gridSize;
+        }
+
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        let snake = [];
+        let food = { x: 0, y: 0 };
+        let dx = 1;
+        let dy = 0;
+        let score = 0;
+        let gameInterval = null;
+        let gameRunning = false;
+        let changedDirInFrame = false;
+
+        function initGame() {
+            snake = [
+                { x: Math.floor(tileCountX / 2), y: Math.floor(tileCountY / 2) },
+                { x: Math.floor(tileCountX / 2) - 1, y: Math.floor(tileCountY / 2) },
+                { x: Math.floor(tileCountX / 2) - 2, y: Math.floor(tileCountY / 2) }
+            ];
+            dx = 1;
+            dy = 0;
+            score = 0;
+            scoreElement.innerText = score;
+            spawnFood();
+        }
+
+        function spawnFood() {
+            let valid = false;
+            while (!valid) {
+                food.x = Math.floor(Math.random() * tileCountX);
+                food.y = Math.floor(Math.random() * tileCountY);
+                valid = true;
+                for (let part of snake) {
+                    if (part.x === food.x && part.y === food.y) {
+                        valid = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        function startGame() {
+            startScreen.style.display = 'none';
+            gameOverScreen.style.display = 'none';
+            initGame();
+            gameRunning = true;
+            if (gameInterval) clearInterval(gameInterval);
+            gameInterval = setInterval(gameLoop, 120);
+        }
+
+        function gameOver() {
+            gameRunning = false;
+            clearInterval(gameInterval);
+            finalScoreElement.innerText = score;
+            gameOverScreen.style.display = 'flex';
+        }
+
+        function gameLoop() {
+            changedDirInFrame = false;
+            
+            // Рух
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+            // Перевірка стін
+            if (head.x < 0 || head.x >= tileCountX || head.y < 0 || head.y >= tileCountY) {
+                gameOver();
+                return;
+            }
+
+            // Перевірка хвоста
+            for (let i = 0; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            snake.unshift(head);
+
+            // Перевірка їжі
+            if (head.x === food.x && head.y === food.y) {
+                score += 10;
+                scoreElement.innerText = score;
+                spawnFood();
+            } else {
+                snake.pop();
+            }
+
+            draw();
+        }
+
+        function draw() {
+            // Очищення екрану
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Малювання їжі (Яблуко-емодзі або червоний круг)
+            ctx.fillStyle = '#ff5252';
+            ctx.beginPath();
+            ctx.arc((food.x + 0.5) * gridSize, (food.y + 0.5) * gridSize, gridSize / 2 - 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Малювання змійки
+            snake.forEach((part, index) => {
+                ctx.fillStyle = index === 0 ? '#4CAF50' : '#81C784';
+                ctx.fillRect(part.x * gridSize + 1, part.y * gridSize + 1, gridSize - 2, gridSize - 2);
+            });
+        }
+
+        function changeDirection(newDx, newDy) {
+            if (changedDirInFrame || !gameRunning) return;
+            // Запобігаємо різкому розвороту на 180 градусів
+            if (newDx !== -dx || newDy !== -dy) {
+                if (newDx !== dx || newDy !== dy) {
+                    dx = newDx;
+                    dy = newDy;
+                    changedDirInFrame = true;
+                }
+            }
+        }
+
+        // Кнопки
+        document.getElementById('btn-up').addEventListener('click', () => changeDirection(0, -1));
+        document.getElementById('btn-down').addEventListener('click', () => changeDirection(0, 1));
+        document.getElementById('btn-left').addEventListener('click', () => changeDirection(-1, 0));
+        document.getElementById('btn-right').addEventListener('click', () => changeDirection(1, 0));
+
+        // Свайпи
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        canvasContainer.addEventListener('touchstart', (e) => {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+        }, { passive: false });
+
+        canvasContainer.addEventListener('touchmove', (e) => {
+            e.preventDefault(); // Запобігає скролу сторінки під час гри
+        }, { passive: false });
+
+        canvasContainer.addEventListener('touchend', (e) => {
+            if (!gameRunning) return;
+            let touchEndX = e.changedTouches[0].clientX;
+            let touchEndY = e.changedTouches[0].clientY;
+
+            let diffX = touchEndX - touchStartX;
+            let diffY = touchEndY - touchStartY;
+
+            if (Math.abs(diffX) > Math.abs(diffY)) {
+                // Горизонтально
+                if (diffX > 30) changeDirection(1, 0);
+                else if (diffX < -30) changeDirection(-1, 0);
+            } else {
+                // Вертикально
+                if (diffY > 30) changeDirection(0, 1);
+                else if (diffY < -30) changeDirection(0, -1);
+            }
+        }, { passive: false });
+
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+
+        // Початкове малювання сітки
+        ctx.fillStyle = '#111';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    </script>
+</body>
+</html>
