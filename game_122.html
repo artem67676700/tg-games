@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Лабіринт на час</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: #1a1a1a;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none;
+        }
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 500px;
+            padding: 10px;
+            height: 100%;
+            justify-content: space-between;
+        }
+        header {
+            text-align: center;
+            width: 100%;
+        }
+        h1 {
+            margin: 5px 0;
+            font-size: 1.5rem;
+            color: #4CAF50;
+        }
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+            font-size: 1.1rem;
+            background: #2a2a2a;
+            padding: 8px;
+            border-radius: 8px;
+            margin-top: 5px;
+        }
+        #canvas-wrapper {
+            position: relative;
+            flex-grow: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            max-height: 60vh;
+        }
+        canvas {
+            background: #111;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            border-radius: 8px;
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(3, 70px);
+            grid-template-rows: repeat(2, 60px);
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 15px;
+        }
+        .btn {
+            background: #333;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 0 #222;
+            cursor: pointer;
+        }
+        .btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #222;
+            background: #4CAF50;
+        }
+        #btn-up { grid-column: 2; grid-row: 1; }
+        #btn-left { grid-column: 1; grid-row: 2; }
+        #btn-down { grid-column: 2; grid-row: 2; }
+        #btn-right { grid-column: 3; grid-row: 2; }
+
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            border-radius: 8px;
+            text-align: center;
+            padding: 20px;
+        }
+        #overlay h2 {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            color: #4CAF50;
+        }
+        #overlay p {
+            font-size: 1.1rem;
+            margin-bottom: 20px;
+            color: #ccc;
+        }
+        .main-btn {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 4px 10px rgba(76, 175, 80, 0.4);
+        }
+        .main-btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <h1>Лабіринт</h1>
+            <div class="stats">
+                <span>⏱ Час: <strong id="timer">0</strong>с</span>
+                <span>👣 Кроки: <strong id="steps">0</strong></span>
+            </div>
+        </header>
+
+        <div id="canvas-wrapper">
+            <canvas id="gameCanvas"></canvas>
+            <div id="overlay">
+                <h2 id="overlay-title">ЛАБІРИНТ НА ЧАС</h2>
+                <p id="overlay-desc">Доведи кульку (🔵) до виходу (🏁) якнайшвидше!<br>Керуй свайпами або кнопками.</p>
+                <button class="main-btn" id="start-btn">ПОЧАТИ ГРУ</button>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="btn" id="btn-up">⬆️</button>
+            <button class="btn" id="btn-left">⬅️</button>
+            <button class="btn" id="btn-down">⬇️</button>
+            <button class="btn" id="btn-right">➡️</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const timerEl = document.getElementById('timer');
+        const stepsEl = document.getElementById('steps');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        const overlayDesc = document.getElementById('overlay-desc');
+        const startBtn = document.getElementById('start-btn');
+
+        const COLS = 15;
+        const ROWS = 15;
+        let CELL_SIZE = 25;
+
+        canvas.width = COLS * CELL_SIZE;
+        canvas.height = ROWS * CELL_SIZE;
+
+        let maze = [];
+        let player = { x: 0, y: 0 };
+        let exit = { x: COLS - 1, y: ROWS - 1 };
+        let gameState = 'START'; // START, PLAYING, WON
+        let startTime = 0;
+        let timerInterval = null;
+        let steps = 0;
+
+        function generateMaze() {
+            maze = Array(ROWS).fill().map(() => Array(COLS).fill(1));
+            
+            function carve(x, y) {
+                maze[y][x] = 0;
+                const dirs = [[0, -2], [0, 2], [-2, 0], [2, 0]].sort(() => Math.random() - 0.5);
+                
+                for (let [dx, dy] of dirs) {
+                    let nx = x + dx, ny = y + dy;
+                    if (nx >= 0 && nx < COLS && ny >= 0 && ny < ROWS && maze[ny][nx] === 1) {
+                        maze[y + dy/2][x + dx/2] = 0;
+                        carve(nx, ny);
+                    }
+                }
+            }
+            
+            carve(0, 0);
+            maze[ROWS - 1][COLS - 1] = 0;
+            maze[ROWS - 1][COLS - 2] = 0; // Гарантуємо вхід до виходу
+        }
+
+        function draw() {
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (maze[r][c] === 1) {
+                        ctx.fillStyle = '#333';
+                        ctx.fillRect(c * CELL_SIZE, r * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+                    }
+                }
+            }
+
+            // Вихід
+            ctx.fillStyle = '#E91E63';
+            ctx.beginPath();
+            ctx.arc((exit.x + 0.5) * CELL_SIZE, (exit.y + 0.5) * CELL_SIZE, CELL_SIZE * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Гравець
+            ctx.fillStyle = '#2196F3';
+            ctx.beginPath();
+            ctx.arc((player.x + 0.5) * CELL_SIZE, (player.y + 0.5) * CELL_SIZE, CELL_SIZE * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function move(dx, dy) {
+            if (gameState !== 'PLAYING') return;
+            let newX = player.x + dx;
+            let newY = player.y + dy;
+
+            if (newX >= 0 && newX < COLS && newY >= 0 && newY < ROWS && maze[newY][newX] === 0) {
+                player.x = newX;
+                player.y = newY;
+                steps++;
+                stepsEl.textContent = steps;
+                draw();
+
+                if (player.x === exit.x && player.y === exit.y) {
+                    endGame();
+                }
+            }
+        }
+
+        function startGame() {
+            generateMaze();
+            player = { x: 0, y: 0 };
+            exit = { x: COLS - 1, y: ROWS - 1 };
+            steps = 0;
+            stepsEl.textContent = 0;
+            
+            // Масштабування canvas під екран
+            const wrapperWidth = document.getElementById('canvas-wrapper').clientWidth;
+            const wrapperHeight = document.getElementById('canvas-wrapper').clientHeight;
+            const minDim = Math.min(wrapperWidth, wrapperHeight);
+            CELL_SIZE = Math.floor(minDim / COLS);
+            canvas.width = COLS * CELL_SIZE;
+            canvas.height = ROWS * CELL_SIZE;
+
+            draw();
+
+            overlay.style.display = 'none';
+            gameState = 'PLAYING';
+            startTime = Date.now();
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                const elapsed = Math.floor((Date.now() - startTime) / 1000);
+                timerEl.textContent = elapsed;
+            }, 1000);
+        }
+
+        function endGame() {
+            gameState = 'WON';
+            clearInterval(timerInterval);
+            const finalTime = timerEl.textContent;
+            overlayTitle.textContent = "ПЕРЕМОГА! 🎉";
+            overlayDesc.innerHTML = `Ти пройшов лабіринт!<br>Час: <b>${finalTime} сек</b><br>Кроки: <b>${steps}</b>`;
+            startBtn.textContent = "ГРАТИ ЗНОВУ";
+            overlay.style.display = 'flex';
+        }
+
+        // Керування кнопками
+        document.getElementById('btn-up').addEventListener('click', () => move(0, -1));
+        document.getElementById('btn-down').addEventListener('click', () => move(0, 1));
+        document.getElementById('btn-left').addEventListener('click', () => move(-1, 0));
+        document.getElementById('btn-right').addEventListener('click', () => move(1, 0));
+
+        // Клавіатура
+        window.addEventListener('keydown', e => {
+            if (["ArrowUp", "KeyW"].includes(e.code)) { move(0, -1); e.preventDefault(); }
+            if (["ArrowDown", "KeyS"].includes(e.code)) { move(0, 1); e.preventDefault(); }
+            if (["ArrowLeft", "KeyA"].includes(e.code)) { move(-1, 0); e.preventDefault(); }
+            if (["ArrowRight", "KeyD"].includes(e.code)) { move(1, 0); e.preventDefault(); }
+        });
+
+        // Свайпи
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        canvas.addEventListener('touchstart', e => {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+            e.preventDefault();
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', e => {
+            if (gameState !== 'PLAYING') return;
+            let dx = e.changedTouches[0].clientX - touchStartX;
+            let dy = e.changedTouches[0].clientY - touchStartY;
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+                if (Math.abs(dx) > 20) {
+                    move(dx > 0 ? 1 : -1, 0);
+                }
+            } else {
+                if (Math.abs(dy) > 20) {
+                    move(0, dy > 0 ? 1 : -1);
+                }
+            }
+            e.preventDefault();
+        }, { passive: false });
+
+        startBtn.addEventListener('click', startGame);
+
+        // Початкове малювання сітки на заставці
+        generateMaze();
+        draw();
+    </script>
+</body>
+</html>
