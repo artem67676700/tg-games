@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Нічна Пристрасть</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #1a001a;
+            font-family: 'Arial', sans-serif;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            background: radial-gradient(circle, #3d003d 0%, #110011 100%);
+        }
+        canvas {
+            display: block;
+            background: rgba(0, 0, 0, 0.3);
+            box-shadow: inset 0 0 50px rgba(255, 0, 128, 0.2);
+            flex-grow: 1;
+        }
+        #ui {
+            position: absolute;
+            top: 15px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: space-around;
+            color: #ff99cc;
+            font-size: 20px;
+            font-weight: bold;
+            text-shadow: 0 0 10px #ff0066;
+            pointer-events: none;
+            z-index: 10;
+        }
+        #controls {
+            width: 100%;
+            height: 90px;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            background: rgba(26, 0, 26, 0.9);
+            border-top: 2px solid #ff0066;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        .btn {
+            width: 42%;
+            height: 60px;
+            background: linear-gradient(135deg, #ff0066, #cc0052);
+            border: none;
+            border-radius: 30px;
+            color: white;
+            font-size: 22px;
+            font-weight: bold;
+            box-shadow: 0 5px 15px rgba(255, 0, 102, 0.4);
+            cursor: pointer;
+            outline: none;
+            transition: transform 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.95);
+            background: linear-gradient(135deg, #cc0052, #99003d);
+        }
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(17, 0, 17, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            text-align: center;
+            padding: 20px;
+        }
+        #overlay h1 {
+            color: #ff3399;
+            font-size: 32px;
+            margin-bottom: 15px;
+            text-shadow: 0 0 20px #ff0066;
+        }
+        #overlay p {
+            color: #ffccff;
+            font-size: 16px;
+            margin-bottom: 25px;
+            line-height: 1.5;
+        }
+        #start-btn {
+            padding: 15px 40px;
+            font-size: 22px;
+            background: linear-gradient(135deg, #ff0066, #ff3399);
+            border: none;
+            border-radius: 35px;
+            color: white;
+            font-weight: bold;
+            box-shadow: 0 0 25px #ff0066;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="ui">
+        <div>Пристрасть: <span id="score">0</span></div>
+        <div>Рівень: <span id="level">1</span></div>
+    </div>
+    
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="controls">
+        <button class="btn" id="leftBtn">◀ ЛІВОРУЧ</button>
+        <button class="btn" id="rightBtn">ПРАВОРУЧ ▶</button>
+    </div>
+
+    <div id="overlay">
+        <h1>🔥 Нічна Пристрасть 🔥</h1>
+        <p>Збирайте ❤️ та гарячі емоції 💋.<br>Уникайте крижаних крапель ❄️.<br><br>Керуйте кнопками або свайпами по екрану!</p>
+        <button id="start-btn">ПОЧАТИ ГРУ</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const levelEl = document.getElementById('level');
+    const overlay = document.getElementById('overlay');
+    const startBtn = document.getElementById('start-btn');
+    const leftBtn = document.getElementById('leftBtn');
+    const rightBtn = document.getElementById('rightBtn');
+
+    function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight - document.getElementById('controls').offsetHeight - 50;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    let gameRunning = false;
+    let score = 0;
+    let level = 1;
+    
+    const player = {
+        x: canvas.width / 2 - 25,
+        y: canvas.height - 80,
+        size: 50,
+        speed: 8,
+        targetX: canvas.width / 2 - 25
+    };
+
+    let items = [];
+    let particles = [];
+    
+    const itemTypes = [
+        { emoji: '❤️', points: 10, type: 'good' },
+        { emoji: '💋', points: 20, type: 'good' },
+        { emoji: '🔥', points: 30, type: 'good' },
+        { emoji: '❄️', points: -20, type: 'bad' }
+    ];
+
+    // Керування кнопками
+    let moveLeft = false;
+    let moveRight = false;
+
+    leftBtn.addEventListener('touchstart', (e) => { e.preventDefault(); moveLeft = true; });
+    leftBtn.addEventListener('touchend', (e) => { e.preventDefault(); moveLeft = false; });
+    leftBtn.addEventListener('mousedown', () => { moveLeft = true; });
+    leftBtn.addEventListener('mouseup', () => { moveLeft = false; });
+
+    rightBtn.addEventListener('touchstart', (e) => { e.preventDefault(); moveRight = true; });
+    rightBtn.addEventListener('touchend', (e) => { e.preventDefault(); moveRight = false; });
+    rightBtn.addEventListener('mousedown', () => { moveRight = true; });
+    rightBtn.addEventListener('mouseup', () => { moveRight = false; });
+
+    // Керування свайпами / дотиком
+    let touchX = null;
+    window.addEventListener('touchstart', (e) => {
+        touchX = e.touches[0].clientX;
+    }, {passive: false});
+
+    window.addEventListener('touchmove', (e) => {
+        if (!touchX) return;
+        let currentX = e.touches[0].clientX;
+        let diff = currentX - touchX;
+        player.targetX += diff * 1.2;
+        touchX = currentX;
+        e.preventDefault();
+    }, {passive: false});
+
+    window.addEventListener('touchend', () => {
+        touchX = null;
+    });
+
+    // Миша для десктопа
+    window.addEventListener('mousemove', (e) => {
+        if(gameRunning) {
+            player.targetX = e.clientX - player.size / 2;
+        }
+    });
+
+    function spawnItem() {
+        if (!gameRunning) return;
+        let rand = Math.random();
+        let itemType;
+        if (rand < 0.6) itemType = itemTypes[0];
+        else if (rand < 0.8) itemType = itemTypes[1];
+        else if (rand < 0.9) itemType = itemTypes[2];
+        else itemType = itemTypes[3];
+
+        items.push({
+            x: Math.random() * (canvas.width - 40),
+            y: -50,
+            size: 40,
+            speed: (2 + Math.random() * 2) + (level * 0.5),
+            emoji: itemType.emoji,
+            points: itemType.points,
+            type: itemType.type
+        });
+    }
+
+    function createParticles(x, y, emoji) {
+        for (let i = 0; i < 5; i++) {
+            particles.push({
+                x: x,
+                y: y,
+                vx: (Math.random() - 0.5) * 4,
+                vy: (Math.random() - 0.5) * 4 - 2,
+                alpha: 1,
+                emoji: emoji
+            });
+        }
+    }
+
+    function update() {
+        if (!gameRunning) return;
+
+        // Рух гравця
+        if (moveLeft) player.targetX -= player.speed * 1.5;
+        if (moveRight) player.targetX += player.speed * 1.5;
+
+        player.x += (player.targetX - player.x) * 0.2;
+
+        if (player.x < 0) player.x = 0;
+        if (player.x > canvas.width - player.size) player.x = canvas.width - player.size;
+        player.targetX = player.x;
+
+        // Оновлення предметів
+        for (let i = items.length - 1; i >= 0; i--) {
+            items[i].y += items[i].speed;
+
+            // Перевірка зіткнення
+            let dx = (items[i].x + items[i].size/2) - (player.x + player.size/2);
+            let dy = (items[i].y + items[i].size/2) - (player.y + player.size/2);
+            let dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist < player.size / 1.5 + items[i].size / 1.5) {
+                score += items[i].points;
+                if (score < 0) score = 0;
+                createParticles(items[i].x, items[i].y, items[i].emoji);
+                items.splice(i, 1);
+                
+                scoreEl.innerText = score;
+                level = Math.floor(score / 100) + 1;
+                levelEl.innerText = level;
+                continue;
+            }
+
+            // Видалення за межами екрану
+            if (items[i].y > canvas.height) {
+                items.splice(i, 1);
+            }
+        }
+
+        // Оновлення частинок
+        for (let i = particles.length - 1; i >= 0; i--) {
+            particles[i].x += particles[i].vx;
+            particles[i].y += particles[i].vy;
+            particles[i].alpha -= 0.03;
+            if (particles[i].alpha <= 0) {
+                particles.splice(i, 1);
+            }
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Малюємо гравця (Пастка пристрасті - ліжко/серце)
+        ctx.font = `${player.size}px Arial`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🛏️', player.x + player.size/2, player.y + player.size/2);
+
+        // Малюємо предмети
+        for (let item of items) {
+            ctx.fillText(item.emoji, item.x + item.size/2, item.y + item.size/2);
+        }
+
+        // Малюємо частинки
+        for (let p of particles) {
+            ctx.globalAlpha = p.alpha;
+            ctx.fillText(p.emoji, p.x, p.y);
+            ctx.globalAlpha = 1.0;
+        }
+    }
+
+    function loop() {
+        update();
+        draw();
+        if (gameRunning) {
+            requestAnimationFrame(loop);
+        }
+    }
+
+    startBtn.addEventListener('click', () => {
+        overlay.style.display = 'none';
+        score = 0;
+        level = 1;
+        scoreEl.innerText = score;
+        levelEl.innerText = level;
+        items = [];
+        particles = [];
+        gameRunning = true;
+        resizeCanvas();
+        player.x = canvas.width / 2 - 25;
+        player.targetX = player.x;
+        loop();
+        
+        // Спавн предметів
+        clearInterval(window.spawnInterval);
+        window.spawnInterval = setInterval(spawnItem, 700);
+    });
+</script>
+
+</body>
+</html>
