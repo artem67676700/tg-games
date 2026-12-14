@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Монетний Клікер</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #1a1a24;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #fff;
+        }
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            height: 100%;
+            max-width: 480px;
+            margin: 0 auto;
+            padding: 20px;
+            position: relative;
+        }
+        header {
+            text-align: center;
+            width: 100%;
+        }
+        h1 {
+            font-size: 1.5rem;
+            color: #ffd700;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+            margin-bottom: 5px;
+        }
+        .stats {
+            font-size: 1rem;
+            color: #aaa;
+        }
+        #score-board {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #ffd700;
+            margin: 10px 0;
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+        }
+        #clicker-area {
+            position: relative;
+            flex-grow: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+        }
+        #coin {
+            font-size: 120px;
+            cursor: pointer;
+            transition: transform 0.05s ease;
+            filter: drop-shadow(0 10px 15px rgba(0,0,0,0.5));
+            z-index: 10;
+        }
+        #coin:active {
+            transform: scale(0.9);
+        }
+        .floating-text {
+            position: absolute;
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #4cd137;
+            pointer-events: none;
+            animation: floatUp 0.8s ease-out forwards;
+            z-index: 20;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+        }
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-80px) scale(1.3); }
+        }
+        #shop {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 15px;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        .shop-title {
+            font-size: 1.1rem;
+            margin-bottom: 10px;
+            color: #ff9f43;
+            text-align: center;
+            font-weight: bold;
+        }
+        .upgrade-btn {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.1);
+            border: none;
+            border-radius: 8px;
+            padding: 10px 15px;
+            margin-bottom: 8px;
+            color: #fff;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .upgrade-btn:active {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        .upgrade-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .upgrade-info {
+            text-align: left;
+        }
+        .upgrade-name {
+            font-weight: bold;
+        }
+        .upgrade-cost {
+            font-size: 0.8rem;
+            color: #ffd700;
+        }
+        .upgrade-level {
+            background: #ff9f43;
+            padding: 3px 8px;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+        #combo-bar-container {
+            width: 100%;
+            height: 6px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px;
+            margin-top: 5px;
+            overflow: hidden;
+        }
+        #combo-bar {
+            width: 100%;
+            height: 100%;
+            background: #ff4757;
+            transition: width 0.1s linear;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <header>
+            <h1>Монетний Клікер</h1>
+            <div class="stats">Дохід за клік: <span id="click-power">1</span> | Авто: <span id="auto-power">0</span>/с</div>
+            <div id="score-board"><span id="score">0</span> 🪙</div>
+            <div id="combo-bar-container"><div id="combo-bar"></div></div>
+        </header>
+
+        <div id="clicker-area">
+            <div id="coin">🪙</div>
+        </div>
+
+        <div id="shop">
+            <div class="shop-title">🛍️ Покращення</div>
+            <button class="upgrade-btn" id="up-click" onclick="buyUpgrade('click')">
+                <div class="upgrade-info">
+                    <div class="upgrade-name">Срібна монета (+1 клік)</div>
+                    <div class="upgrade-cost"><span id="cost-click">15</span> 🪙</div>
+                </div>
+                <div class="upgrade-level" id="lvl-click">0</div>
+            </button>
+            <button class="upgrade-btn" id="up-auto" onclick="buyUpgrade('auto')">
+                <div class="upgrade-info">
+                    <div class="upgrade-name">Магніт (+1 авто/с)</div>
+                    <div class="upgrade-cost"><span id="cost-auto">50</span> 🪙</div>
+                </div>
+                <div class="upgrade-level" id="lvl-auto">0</div>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        let score = 0;
+        let clickPower = 1;
+        let autoPower = 0;
+        
+        let upgrades = {
+            click: { cost: 15, level: 0, mult: 1.5, powerAdd: 1 },
+            auto: { cost: 50, level: 0, mult: 1.6, powerAdd: 1 }
+        };
+
+        // Комбо система
+        let combo = 1;
+        let comboTimer = 100;
+        const maxComboTimer = 100;
+
+        const scoreEl = document.getElementById('score');
+        const clickPowerEl = document.getElementById('click-power');
+        const autoPowerEl = document.getElementById('auto-power');
+        const coinEl = document.getElementById('coin');
+        const clickerArea = document.getElementById('clicker-area');
+        const comboBar = document.getElementById('combo-bar');
+
+        // Клік по монеті (підтримка тач та миші)
+        coinEl.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            
+            // Збільшуємо рахунок з урахуванням комбо
+            let earned = clickPower * Math.floor(combo);
+            score += earned;
+            
+            // Комбо поповнення
+            comboTimer = maxComboTimer;
+            if(combo < 5) combo += 0.2;
+
+            createFloatingText(e.clientX, e.clientY, `+${earned}`);
+            updateUI();
+        });
+
+        function createFloatingText(x, y, text) {
+            const el = document.createElement('div');
+            el.className = 'floating-text';
+            el.innerText = text;
+            
+            // Зміщуємо випадково навколо точки кліку
+            const offsetX = (Math.random() - 0.5) * 60;
+            el.style.left = `${x + offsetX}px`;
+            el.style.top = `${y - 40}px`;
+            
+            clickerArea.appendChild(el);
+            setTimeout(() => el.remove(), 800);
+        }
+
+        function buyUpgrade(type) {
+            let up = upgrades[type];
+            if (score >= up.cost) {
+                score -= up.cost;
+                up.level++;
+                up.cost = Math.floor(up.cost * up.mult);
+
+                if (type === 'click') {
+                    clickPower += up.powerAdd;
+                } else if (type === 'auto') {
+                    autoPower += up.powerAdd;
+                }
+                updateUI();
+            }
+        }
+
+        function updateUI() {
+            scoreEl.innerText = Math.floor(score);
+            clickPowerEl.innerText = clickPower * Math.floor(combo);
+            autoPowerEl.innerText = autoPower;
+
+            document.getElementById('cost-click').innerText = upgrades.click.cost;
+            document.getElementById('lvl-click').innerText = upgrades.click.level;
+            document.getElementById('cost-auto').innerText = upgrades.auto.cost;
+            document.getElementById('lvl-auto').innerText = upgrades.auto.level;
+
+            // Доступність кнопок
+            document.getElementById('up-click').disabled = score < upgrades.click.cost;
+            document.getElementById('up-auto').disabled = score < upgrades.auto.cost;
+        }
+
+        // Головний ігровий цикл (Автоклікер та комбо)
+        setInterval(() => {
+            if (autoPower > 0) {
+                score += autoPower / 10;
+            }
+
+            // Зменшення комбо
+            if (comboTimer > 0) {
+                comboTimer -= 2;
+                if (comboTimer <= 0) {
+                    combo = 1;
+                }
+            }
+            
+            comboBar.style.width = `${(comboTimer / maxComboTimer) * 100}%`;
+            updateUI();
+        }, 100);
+
+        // Заборона стандартних жестів скролу/зуму для мобілок
+        document.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+        }, { passive: false });
+
+        updateUI();
+    </script>
+</body>
+</html>
