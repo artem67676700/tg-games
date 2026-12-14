@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>4 в ряд</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            background-color: #1a1a1a;
+            color: #ffffff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            padding: 10px;
+        }
+        header {
+            text-align: center;
+            margin-top: 5px;
+        }
+        h1 {
+            font-size: 1.5rem;
+            margin-bottom: 5px;
+            color: #ffcc00;
+        }
+        .scoreboard {
+            display: flex;
+            gap: 15px;
+            font-size: 0.9rem;
+            background: #2a2a2a;
+            padding: 5px 15px;
+            border-radius: 20px;
+        }
+        .score-item span {
+            font-weight: bold;
+        }
+        #player-score { color: #ff5252; }
+        #bot-score { color: #448aff; }
+        
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex-grow: 1;
+            width: 100%;
+            max-width: 400px;
+        }
+        canvas {
+            background-color: #0d47a1;
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.5);
+            cursor: pointer;
+            width: 100%;
+            height: auto;
+            max-height: 60vh;
+            touch-action: none;
+        }
+        .status {
+            font-size: 1.1rem;
+            margin: 10px 0;
+            height: 1.5rem;
+            text-align: center;
+            font-weight: bold;
+        }
+        .controls {
+            margin-bottom: 10px;
+            width: 100%;
+            max-width: 400px;
+            display: flex;
+            justify-content: center;
+        }
+        button {
+            background-color: #ffcc00;
+            color: #1a1a1a;
+            border: none;
+            padding: 12px 24px;
+            font-size: 1rem;
+            font-weight: bold;
+            border-radius: 25px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            width: 100%;
+            max-width: 250px;
+            transition: transform 0.1s;
+        }
+        button:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>4 в ряд</h1>
+        <div class="scoreboard">
+            <div class="score-item">Ви: <span id="player-score">0</span></div>
+            <div class="score-item">Нічиї: <span id="draw-score">0</span></div>
+            <div class="score-item">Бот: <span id="bot-score">0</span></div>
+        </div>
+    </header>
+
+    <div class="game-container">
+        <div class="status" id="status">Ваш хід (Червоні)</div>
+        <canvas id="gameCanvas" width="700" height="600"></canvas>
+    </div>
+
+    <div class="controls">
+        <button id="restartBtn">Нова гра</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const statusEl = document.getElementById('status');
+        const restartBtn = document.getElementById('restartBtn');
+        
+        const playerScoreEl = document.getElementById('player-score');
+        const botScoreEl = document.getElementById('bot-score');
+        const drawScoreEl = document.getElementById('draw-score');
+
+        const ROWS = 6;
+        const COLS = 7;
+        const CELL_SIZE = 100;
+
+        let board = [];
+        let currentPlayer = 1; // 1 - Гравець (Червоний), 2 - Бот (Синій)
+        let gameOver = false;
+        let isBotThinking = false;
+        
+        let scores = {
+            player: 0,
+            bot: 0,
+            draws: 0
+        };
+
+        function initBoard() {
+            board = Array(ROWS).fill(null).map(() => Array(COLS).fill(0));
+        }
+
+        function startGame() {
+            initBoard();
+            currentPlayer = 1;
+            gameOver = false;
+            isBotThinking = false;
+            statusEl.textContent = "Ваш хід (Червоні)";
+            statusEl.style.color = "#ff5252";
+            draw();
+        }
+
+        function draw() {
+            ctx.fillStyle = '#0d47a1';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const x = c * CELL_SIZE + CELL_SIZE / 2;
+                    const y = r * CELL_SIZE + CELL_SIZE / 2;
+                    const radius = CELL_SIZE / 2 - 10;
+
+                    ctx.beginPath();
+                    ctx.arc(x, y, radius, 0, Math.PI * 2);
+                    
+                    if (board[r][c] === 0) {
+                        ctx.fillStyle = '#1a1a1a';
+                    } else if (board[r][c] === 1) {
+                        ctx.fillStyle = '#ff5252';
+                    } else if (board[r][c] === 2) {
+                        ctx.fillStyle = '#448aff';
+                    }
+                    ctx.fill();
+                    ctx.closePath();
+                }
+            }
+        }
+
+        function getLowestEmptyRow(col) {
+            for (let r = ROWS - 1; r >= 0; r--) {
+                if (board[r][col] === 0) {
+                    return r;
+                }
+            }
+            return -1;
+        }
+
+        function makeMove(col) {
+            if (gameOver || isBotThinking) return;
+
+            const row = getLowestEmptyRow(col);
+            if (row === -1) return;
+
+            board[row][col] = currentPlayer;
+            draw();
+
+            if (checkWin(currentPlayer)) {
+                gameOver = true;
+                if (currentPlayer === 1) {
+                    statusEl.textContent = "Ви перемогли!";
+                    statusEl.style.color = "#ff5252";
+                    scores.player++;
+                    playerScoreEl.textContent = scores.player;
+                } else {
+                    statusEl.textContent = "Бот переміг!";
+                    statusEl.style.color = "#448aff";
+                    scores.bot++;
+                    botScoreEl.textContent = scores.bot;
+                }
+                return;
+            }
+
+            if (checkDraw()) {
+                gameOver = true;
+                statusEl.textContent = "Нічия!";
+                statusEl.style.color = "#ffcc00";
+                scores.draws++;
+                drawScoreEl.textContent = scores.draws;
+                return;
+            }
+
+            currentPlayer = currentPlayer === 1 ? 2 : 1;
+
+            if (currentPlayer === 2) {
+                isBotThinking = true;
+                statusEl.textContent = "Бот думає...";
+                statusEl.style.color = "#448aff";
+                setTimeout(botMove, 500);
+            } else {
+                statusEl.textContent = "Ваш хід (Червоні)";
+                statusEl.style.color = "#ff5252";
+            }
+        }
+
+        function botMove() {
+            if (gameOver) return;
+            
+            let col = findBestMove(2); // Спробувати виграти
+            if (col === -1) col = findBestMove(1); // Заблокувати гравця
+            if (col === -1) {
+                // Зробити випадковий хід
+                let validCols = [];
+                for (let c = 0; c < COLS; c++) {
+                    if (getLowestEmptyRow(c) !== -1) validCols.push(c);
+                }
+                if (validCols.length > 0) {
+                    col = validCols[Math.floor(Math.random() * validCols.length)];
+                }
+            }
+
+            if (col !== -1) {
+                makeMove(col);
+            }
+            isBotThinking = false;
+        }
+
+        function findBestMove(player) {
+            for (let c = 0; c < COLS; c++) {
+                let r = getLowestEmptyRow(c);
+                if (r !== -1) {
+                    board[r][c] = player;
+                    if (checkWin(player)) {
+                        board[r][c] = 0;
+                        return c;
+                    }
+                    board[r][c] = 0;
+                }
+            }
+            return -1;
+        }
+
+        function checkWin(player) {
+            // Горизонталь
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS - 3; c++) {
+                    if (board[r][c] === player && board[r][c+1] === player && board[r][c+2] === player && board[r][c+3] === player) return true;
+                }
+            }
+            // Вертикаль
+            for (let r = 0; r < ROWS - 3; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (board[r][c] === player && board[r+1][c] === player && board[r+2][c] === player && board[r+3][c] === player) return true;
+                }
+            }
+            // Діагональ (вниз-право)
+            for (let r = 0; r < ROWS - 3; r++) {
+                for (let c = 0; c < COLS - 3; c++) {
+                    if (board[r][c] === player && board[r+1][c+1] === player && board[r+2][c+2] === player && board[r+3][c+3] === player) return true;
+                }
+            }
+            // Діагональ (вгору-право)
+            for (let r = 3; r < ROWS; r++) {
+                for (let c = 0; c < COLS - 3; c++) {
+                    if (board[r][c] === player && board[r-1][c+1] === player && board[r-2][c+2] === player && board[r-3][c+3] === player) return true;
+                }
+            }
+            return false;
+        }
+
+        function checkDraw() {
+            return board.every(row => row.every(cell => cell !== 0));
+        }
+
+        // Обробка натискань / кліків
+        function handleInput(clientX) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const clickX = (clientX - rect.left) * scaleX;
+            const col = Math.floor(clickX / CELL_SIZE);
+            
+            if (col >= 0 && col < COLS && currentPlayer === 1 && !gameOver && !isBotThinking) {
+                makeMove(col);
+            }
+        }
+
+        canvas.addEventListener('click', (e) => {
+            handleInput(e.clientX);
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (e.touches.length > 0) {
+                handleInput(e.touches[0].clientX);
+            }
+        }, { passive: false });
+
+        restartBtn.addEventListener('click', startGame);
+
+        // Запуск
+        startGame();
+    </script>
+</body>
+</html>
