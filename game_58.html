@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Paper.io Mobile</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            background-color: #1a1a1a;
+            color: #fff;
+            font-family: sans-serif;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            height: 100%;
+            max-height: 800px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #222;
+        }
+        canvas {
+            background-color: #111;
+            display: block;
+            touch-action: none;
+        }
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 15px;
+            right: 15px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 18px;
+            font-weight: bold;
+            pointer-events: none;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+            z-index: 10;
+        }
+        #screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            text-align: center;
+            padding: 20px;
+        }
+        h1 {
+            font-size: 32px;
+            margin-bottom: 10px;
+            color: #4CAF50;
+        }
+        p {
+            font-size: 16px;
+            margin-bottom: 20px;
+            color: #ccc;
+            line-height: 1.4;
+        }
+        .btn {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 20px;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(76, 175, 80, 0.4);
+            transition: 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="ui">
+        <div>Територія: <span id="score">0</span>%</div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="screen">
+        <h1 id="screen-title">PAPER.IO</h1>
+        <p id="screen-text">Захоплюй території, малюючи лінії.<br>Не дозволяй ворогам перетнути твій слід!</p>
+        <button class="btn" id="start-btn" onclick="startGame()">ГРАТИ</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const screen = document.getElementById('screen');
+const screenTitle = document.getElementById('screen-title');
+const screenText = document.getElementById('screen-text');
+const startBtn = document.getElementById('start-btn');
+
+const GRID_SIZE = 15; // Кількість клітинок по ширині
+let CELL_SIZE = 20;
+let cols = GRID_SIZE;
+let rows = 25;
+
+let grid = []; // 0 - пусто, 1 - гравець, 2 - ворог
+let player = {
+    x: 0,
+    y: 0,
+    dir: {x: 0, y: 0},
+    nextDir: {x: 0, y: 0},
+    trail: []
+};
+let bots = [];
+let gameRunning = false;
+let playerColor = '#4CAF50';
+let botColor = '#F44336';
+
+function resize() {
+    const container = document.getElementById('game-container');
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    
+    canvas.width = width;
+    canvas.height = height;
+    
+    CELL_SIZE = Math.floor(width / GRID_SIZE);
+    cols = GRID_SIZE;
+    rows = Math.floor(height / CELL_SIZE);
+    
+    if (!gameRunning) {
+        initGrid();
+    }
+}
+window.addEventListener('resize', resize);
+
+function initGrid() {
+    grid = [];
+    for (let y = 0; y < rows; y++) {
+        grid[y] = [];
+        for (let x = 0; x < cols; x++) {
+            grid[y][x] = 0;
+        }
+    }
+    
+    // Початкова база гравця
+    let startX = Math.floor(cols / 2);
+    let startY = Math.floor(rows / 2);
+    for (let y = startY - 1; y <= startY + 1; y++) {
+        for (let x = startX - 1; x <= startX + 1; x++) {
+            if (y >= 0 && y < rows && x >= 0 && x < cols) {
+                grid[y][x] = 1;
+            }
+        }
+    }
+    player.x = startX;
+    player.y = startY;
+    player.dir = {x: 0, y: 0};
+    player.nextDir = {x: 0, y: 0};
+    player.trail = [];
+    
+    // Бот
+    bots = [
+        {
+            x: 2,
+            y: 2,
+            dir: {x: 1, y: 0},
+            timer: 0
+        },
+        {
+            x: cols - 3,
+            y: rows - 3,
+            dir: {x: -1, y: 0},
+            timer: 0
+        }
+    ];
+}
+
+function startGame() {
+    initGrid();
+    screen.style.display = 'none';
+    gameRunning = true;
+    lastTime = performance.now();
+    requestAnimationFrame(update);
+}
+
+function gameOver(reason) {
+    gameRunning = false;
+    screen.style.display = 'flex';
+    screenTitle.innerText = "ГРУ ЗАВЕРШЕНО";
+    screenText.innerText = reason + "\nЗахоплено території: " + getScore() + "%";
+    startBtn.innerText = "ЩЕ РАЗ";
+}
+
+function getScore() {
+    let total = cols * rows;
+    let count = 0;
+    for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+            if (grid[y][x] === 1) count++;
+        }
+    }
+    return Math.floor((count / total) * 100);
+}
+
+// Керування свайпами
+let touchStartX = 0;
+let touchStartY = 0;
+
+window.addEventListener('touchstart', e => {
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+}, {passive: false});
+
+window.addEventListener('touchmove', e => {
+    e.preventDefault(); // Заборона скролу
+}, {passive: false});
+
+window.addEventListener('touchend', e => {
+    if (!gameRunning) return;
+    let dx = e.changedTouches[0].clientX - touchStartX;
+    let dy = e.changedTouches[0].clientY - touchStartY;
+    
+    if (Math.abs(dx) > Math.abs(dy)) {
+        if (dx > 30 && player.dir.x === 0) player.nextDir = {x: 1, y: 0};
+        else if (dx < -30 && player.dir.x === 0) player.nextDir = {x: -1, y: 0};
+    } else {
+        if (dy > 30 && player.dir.y === 0) player.nextDir = {x: 0, y: 1};
+        else if (dy < -30 && player.dir.y === 0) player.nextDir = {x: 0, y: -1};
+    }
+}, {passive: false});
+
+// Керування клавіатурою для ПК
+window.addEventListener('keydown', e => {
+    if (!gameRunning) return;
+    if (e.key === 'ArrowRight' && player.dir.x === 0) player.nextDir = {x: 1, y: 0};
+    if (e.key === 'ArrowLeft' && player.dir.x === 0) player.nextDir = {x: -1, y: 0};
+    if (e.key === 'ArrowDown' && player.dir.y === 0) player.nextDir = {x: 0, y: 1};
+    if (e.key === 'ArrowUp' && player.dir.y === 0) player.nextDir = {x: 0, y: -1};
+});
+
+let lastTime = 0;
+const tickRate = 150; // Швидкість гри (мс на крок)
+let timerAcc = 0;
+
+function update(time) {
+    if (!gameRunning) return;
+    
+    let dt = time - lastTime;
+    lastTime = time;
+    timerAcc += dt;
+    
+    if (timerAcc >= tickRate) {
+        timerAcc = 0;
+        moveGame();
+    }
+    
+    draw();
+    requestAnimationFrame(update);
+}
+
+function moveGame() {
+    // Зміна напрямку
+    if (player.nextDir.x !== 0 || player.nextDir.y !== 0) {
+        player.dir = player.nextDir;
+    }
+    
+    if (player.dir.x === 0 && player.dir.y === 0) return;
+
+    // Рух гравця
+    player.x += player.dir.x;
+    player.y += player.dir.y;
+
+    // Межі екрану
+    if (player.x < 0 || player.x >= cols || player.y < 0 || player.y >= rows) {
+        gameOver("Ти врізався у стіну!");
+        return;
+    }
+
+    let currentCell = grid[player.y][player.x];
+
+    // Якщо на своїй території
+    if (currentCell === 1) {
+        if (player.trail.length > 0) {
+            // Замикаємо територію
+            player.trail.forEach(p => {
+                if (p.y >= 0 && p.y < rows && p.x >= 0 && p.x < cols) {
+                    grid[p.y][p.x] = 1;
+                }
+            });
+            fillCapturedArea();
+            player.trail = [];
+        }
+    } else {
+        // Поза базою (малюємо слід)
+        // Перевірка на самознищення (вріз у власний слід)
+        for (let p of player.trail) {
+            if (p.x === player.x && p.y === player.y) {
+                gameOver("Ти перетнув власний слід!");
+                return;
+            }
+        }
+        player.trail.push({x: player.x, y: player.y});
+    }
+
+    // Рух ботів
+    bots.forEach(bot => {
+        bot.timer++;
+        if (bot.timer > 4 || Math.random() < 0.2) {
+            bot.timer = 0;
+            let dirs = [{x:0, y:-1}, {x:0, y:1}, {x:-1, y:0}, {x:1, y:0}];
+            let validDirs = dirs.filter(d => {
+                let nx = bot.x + d.x;
+                let ny = bot.y + d.y;
+                return nx >= 0 && nx < cols && ny >= 0 && ny < rows && (d.x !== -bot.dir.x || d.y !== -bot.dir.y);
+            });
+            if (validDirs.length > 0) {
+                bot.dir = validDirs[Math.floor(Math.random() * validDirs.length)];
+            }
+        }
+        bot.x += bot.dir.x;
+        bot.y += bot.dir.y;
+        
+        if (bot.x < 0 || bot.x >= cols || bot.y < 0 || bot.y >= rows) {
+            bot.x -= bot.dir.x * 2;
+            bot.y -= bot.dir.y * 2;
+            bot.dir.x *= -1;
+            bot.dir.y *= -1;
+        }
+
+        // Бот вбиває гравця, якщо вріжеться в його слід
+        for (let p of player.trail) {
+            if (p.x === bot.x && p.y === bot.y) {
+                gameOver("Ворог перетнув твій слід!");
+                return;
+            }
+        }
+        // Гравець вбиває бота, якщо вріжеться в нього (або навпаки)
+        if (bot.x === player.x && bot.y === player.y) {
+            gameOver("Зіткнення з супротивником!");
+            return;
+        }
+    });
+
+    scoreEl.innerText = getScore();
+}
+
+// Заливка замкнутої території (простий алгоритм заливки пустих зон, не з'єднаних з краями)
+function fillCapturedArea() {
+    let visited = [];
+    for (let y = 0; y < rows; y++) {
+        visited[y] = [];
+        for (let x = 0; x < cols; x++) {
+            visited[y][x] = grid[y][x] === 1 ? 1 : 0;
+        }
+    }
+
+    // Заливаємо ззовні від країв екрану
+    let queue = [];
+    for (let y = 0; y < rows; y++) {
+        if (visited[y][0] === 0) { visited[y][0] = 2; queue.push({x:0, y}); }
+        if (visited[y][cols-1] === 0) { visited[y][cols-1] = 2; queue.push({x:cols-1, y}); }
+    }
+    for (let x = 0; x < cols; x++) {
+        if (visited[0][x] === 0) { visited[0][x] = 2; queue.push({x, y:0}); }
+        if (visited[rows-1][x] === 0) { visited[rows-1][x] = 2; queue.push({x, y:rows-1}); }
+    }
+
+    while (queue.length > 0) {
+        let {x, y} = queue.shift();
+        let neighbors = [{x:x+1, y}, {x:x-1, y}, {x, y:y+1}, {x, y:y-1}];
+        for (let n of neighbors) {
+            if (n.x >= 0 && n.x < cols && n.y >= 0 && n.y < rows) {
+                if (visited[n.y][n.x] === 0) {
+                    visited[n.y][n.x] = 2;
+                    queue.push(n);
+                }
+            }
+        }
+    }
+
+    // Все що не помічено як 2 (зовні) і не було 1 (база) стає новою територією
+    for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+            if (visited[y][x] === 0) {
+                grid[y][x] = 1;
+            }
+        }
+    }
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // Сітка та території
+    for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+            if (grid[y][x] === 1) {
+                ctx.fillStyle = '#2E7D32';
+                ctx.fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE - 1, CELL_SIZE - 1);
+            }
+        }
+    }
+    
+    // Слід гравця
+    ctx.fillStyle = '#81C784';
+    player.trail.forEach(p => {
+        ctx.fillRect(p.x * CELL_SIZE, p.y * CELL_SIZE, CELL_SIZE - 1, CELL_SIZE - 1);
+    });
+    
+    // Гравець
+    ctx.fillStyle = playerColor;
+    ctx.fillRect(player.x * CELL_SIZE, player.y * CELL_SIZE, CELL_SIZE - 1, CELL_SIZE - 1);
+    
+    // Боти
+    ctx.fillStyle = botColor;
+    bots.forEach(bot => {
+        ctx.fillRect(bot.x * CELL_SIZE, bot.y * CELL_SIZE, CELL_SIZE - 1, CELL_SIZE - 1);
+    });
+}
+
+// Ініціалізація при завантаженні
+resize();
+</script>
+
+</body>
+</html>
