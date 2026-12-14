@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gemini Collector</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            background: #0f172a;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            height: 100%;
+            max-height: 700px;
+            background: linear-gradient(135deg, #1e1b4b, #312e81);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        canvas {
+            display: block;
+            background: transparent;
+        }
+        .ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 20px;
+            font-weight: bold;
+            pointer-events: none;
+            z-index: 10;
+        }
+        #menu {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            text-align: center;
+            padding: 20px;
+        }
+        h1 {
+            font-size: 32px;
+            margin-bottom: 10px;
+            background: linear-gradient(to right, #60a5fa, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        p {
+            color: #94a3b8;
+            margin-bottom: 30px;
+            font-size: 16px;
+            line-height: 1.5;
+        }
+        .btn {
+            background: linear-gradient(to right, #3b82f6, #8b5cf6);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+            transition: transform 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            color: #64748b;
+            font-size: 14px;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="ui">
+        <span id="score-display">Рахунок: 0</span>
+        <span id="lives-display">❤️❤️❤️</span>
+    </div>
+
+    <div id="menu">
+        <h1>GEMINI</h1>
+        <p>Збирай кристали зір та ідей (✨, 💎).<br>Уникайте чорних дір (🕳️)!</p>
+        <button class="btn" onclick="startGame()">ГРАТИ</button>
+    </div>
+
+    <div class="controls-hint">Свайпай або торкайся екрана</div>
+    
+    <canvas id="gameCanvas"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreDisplay = document.getElementById('score-display');
+    const livesDisplay = document.getElementById('lives-display');
+    const menu = document.getElementById('menu');
+
+    function resize() {
+        const container = document.getElementById('game-container');
+        canvas.width = container.clientWidth;
+        canvas.height = container.clientHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    let gameActive = false;
+    let score = 0;
+    let lives = 3;
+    let frame = 0;
+
+    const player = {
+        x: canvas.width / 2,
+        y: canvas.height - 100,
+        size: 40,
+        targetX: canvas.width / 2,
+        emoji: '♊'
+    };
+
+    let items = [];
+
+    const itemTypes = [
+        { emoji: '✨', type: 'good', points: 10, speed: 3 },
+        { emoji: '💎', type: 'good', points: 25, speed: 4 },
+        { emoji: '🚀', type: 'good', points: 50, speed: 5 },
+        { emoji: '🕳️', type: 'bad', points: 0, speed: 3.5 }
+    ];
+
+    function startGame() {
+        menu.style.display = 'none';
+        score = 0;
+        lives = 3;
+        items = [];
+        frame = 0;
+        player.x = canvas.width / 2;
+        player.targetX = canvas.width / 2;
+        gameActive = true;
+        updateUI();
+        loop();
+    }
+
+    function gameOver() {
+        gameActive = false;
+        menu.style.display = 'flex';
+        menu.querySelector('h1').innerText = 'ГРУ ЗАВЕРШЕНО';
+        menu.querySelector('p').innerHTML = `Твій рахунок: <b>${score}</b>`;
+        menu.querySelector('.btn').innerText = 'ГРАТИ ЗНОВУ';
+    }
+
+    function updateUI() {
+        scoreDisplay.innerText = `Рахунок: ${score}`;
+        livesDisplay.innerText = '❤️'.repeat(Math.max(0, lives));
+    }
+
+    // Керування дотиками та свайпами
+    function handleMove(clientX) {
+        const rect = canvas.getBoundingClientRect();
+        let x = clientX - rect.left;
+        if (x < player.size/2) x = player.size/2;
+        if (x > canvas.width - player.size/2) x = canvas.width - player.size/2;
+        player.targetX = x;
+    }
+
+    window.addEventListener('pointermove', (e) => {
+        if (!gameActive) return;
+        handleMove(e.clientX);
+    });
+
+    window.addEventListener('pointerdown', (e) => {
+        if (!gameActive) return;
+        handleMove(e.clientX);
+    });
+
+    function spawnItem() {
+        const template = itemTypes[Math.floor(Math.random() * itemTypes.length)];
+        const x = Math.random() * (canvas.width - 40) + 20;
+        items.push({
+            x: x,
+            y: -50,
+            size: 35,
+            emoji: template.emoji,
+            type: template.type,
+            points: template.points,
+            speed: template.speed + Math.random() * 2
+        });
+    }
+
+    function update() {
+        // Плавне переміщення гравця до цілі
+        player.x += (player.targetX - player.x) * 0.2;
+
+        if (frame % 40 === 0) {
+            spawnItem();
+        }
+
+        for (let i = items.length - 1; i >= 0; i--) {
+            let item = items[i];
+            item.y += item.speed;
+
+            // Перевірка зіткнення
+            const dist = Math.hypot(player.x - item.x, player.y - item.y);
+            if (dist < player.size / 2 + item.size / 2) {
+                if (item.type === 'good') {
+                    score += item.points;
+                } else {
+                    lives--;
+                    if (lives <= 0) {
+                        gameOver();
+                    }
+                }
+                updateUI();
+                items.splice(i, 1);
+                continue;
+            }
+
+            // Видалення якщо випав за екран
+            if (item.y > canvas.height + 50) {
+                items.splice(i, 1);
+            }
+        }
+        frame++;
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Малювання гравця (Gemini)
+        ctx.font = `${player.size}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(player.emoji, player.x, player.y);
+
+        // Малювання предметів
+        for (let item of items) {
+            ctx.fillText(item.emoji, item.x, item.y);
+        }
+    }
+
+    function loop() {
+        if (!gameActive) return;
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+</script>
+
+</body>
+</html>
