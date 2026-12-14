@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Блок Баст</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body {
+            background-color: #1a1a1a;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+        }
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            max-width: 400px;
+            height: 100%;
+            max-height: 800px;
+            padding: 20px 10px;
+        }
+        header {
+            text-align: center;
+            width: 100%;
+        }
+        h1 {
+            font-size: 24px;
+            margin-bottom: 5px;
+            color: #ffcc00;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+        .score-board {
+            font-size: 18px;
+            font-weight: bold;
+            background: #2a2a2a;
+            padding: 8px 16px;
+            border-radius: 20px;
+            display: inline-block;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.3);
+        }
+        canvas {
+            background-color: #222;
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.5);
+            display: block;
+        }
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            width: 100%;
+            max-width: 280px;
+            margin-bottom: 10px;
+        }
+        .btn {
+            background-color: #333;
+            color: #fff;
+            border: none;
+            padding: 15px 0;
+            font-size: 20px;
+            border-radius: 12px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: background 0.1s, transform 0.1s;
+        }
+        .btn:active {
+            background-color: #ffcc00;
+            color: #111;
+            transform: scale(0.95);
+        }
+        .btn-down {
+            grid-column: span 3;
+            background-color: #444;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <h1>БЛОК БАСТ</h1>
+            <div class="score-board">Рахунок: <span id="score">0</span></div>
+        </header>
+
+        <canvas id="canvas"></canvas>
+
+        <div class="controls">
+            <button class="btn" id="btn-left">⬅️</button>
+            <button class="btn" id="btn-rotate">🔄</button>
+            <button class="btn" id="btn-right">➡️</button>
+            <button class="btn btn-btn-down btn-down" id="btn-down">⬇️ Скинути</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+
+        // Розміри ігрового поля
+        const COLS = 10;
+        const ROWS = 20;
+        let BLOCK_SIZE = 30;
+
+        function resize() {
+            const maxW = window.innerWidth - 20;
+            const maxH = window.innerHeight - 200;
+            
+            BLOCK_SIZE = Math.floor(Math.min(maxW / COLS, maxH / ROWS));
+            canvas.width = COLS * BLOCK_SIZE;
+            canvas.height = ROWS * BLOCK_SIZE;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Фігури (Tetris style / Block Blast vibe)
+        const SHAPES = [
+            [[1, 1, 1, 1]], // I
+            [[1, 1], [1, 1]], // O
+            [[0, 1, 0], [1, 1, 1]], // T
+            [[1, 0, 0], [1, 1, 1]], // L
+            [[0, 0, 1], [1, 1, 1]], // J
+            [[0, 1, 1], [1, 1, 0]], // S
+            [[1, 1, 0], [0, 1, 1]]  // Z
+        ];
+
+        const COLORS = [
+            '#00f0f0', '#f0f000', '#a000f0', '#f0a000', '#0000f0', '#00f000', '#f00000'
+        ];
+
+        let board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+        let score = 0;
+
+        class Piece {
+            constructor(shape, color) {
+                this.shape = shape;
+                this.color = color;
+                this.x = Math.floor(COLS / 2) - Math.floor(shape[0].length / 2);
+                this.y = 0;
+            }
+        }
+
+        let currentPiece = spawnPiece();
+        let dropCounter = 0;
+        let dropInterval = 600;
+        let lastTime = 0;
+
+        function spawnPiece() {
+            const id = Math.floor(Math.random() * SHAPES.length);
+            return new Piece(SHAPES[id], COLORS[id]);
+        }
+
+        function drawBoard() {
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Сітка
+            ctx.strokeStyle = '#222';
+            ctx.lineWidth = 1;
+            for(let r=0; r<ROWS; r++) {
+                for(let c=0; c<COLS; c++) {
+                    ctx.strokeRect(c * BLOCK_SIZE, r * BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
+                }
+            }
+
+            // Малювання заповненого поля
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (board[r][c]) {
+                        drawBlock(c, r, board[r][c]);
+                    }
+                }
+            }
+        }
+
+        function drawBlock(x, y, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(x * BLOCK_SIZE + 1, y * BLOCK_SIZE + 1, BLOCK_SIZE - 2, BLOCK_SIZE - 2);
+            
+            // Ефект об'єму
+            ctx.fillStyle = 'rgba(255,255,255,0.2)';
+            ctx.fillRect(x * BLOCK_SIZE + 1, y * BLOCK_SIZE + 1, BLOCK_SIZE - 2, 4);
+        }
+
+        function drawPiece() {
+            currentPiece.shape.forEach((row, r) => {
+                row.forEach((value, c) => {
+                    if (value) {
+                        drawBlock(currentPiece.x + c, currentPiece.y + r, currentPiece.color);
+                    }
+                });
+            });
+        }
+
+        function collision() {
+            for (let r = 0; r < currentPiece.shape.length; r++) {
+                for (let c = 0; c < currentPiece.shape[r].length; c++) {
+                    if (currentPiece.shape[r][c]) {
+                        let newX = currentPiece.x + c;
+                        let newY = currentPiece.y + r;
+                        if (newX < 0 || newX >= COLS || newY >= ROWS) return true;
+                        if (newY >= 0 && board[newY][newX]) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function merge() {
+            currentPiece.shape.forEach((row, r) => {
+                row.forEach((value, c) => {
+                    if (value && currentPiece.y + r >= 0) {
+                        board[currentPiece.y + r][currentPiece.x + c] = currentPiece.color;
+                    }
+                });
+            });
+        }
+
+        function clearLines() {
+            let linesCleared = 0;
+            outer: for (let r = ROWS - 1; r >= 0; r--) {
+                for (let c = 0; c < COLS; c++) {
+                    if (!board[r][c]) continue outer;
+                }
+                const row = board.splice(r, 1)[0].fill(0);
+                board.unshift(row);
+                r++;
+                linesCleared++;
+            }
+            if (linesCleared > 0) {
+                score += linesCleared * 100 * linesCleared;
+                scoreElement.innerText = score;
+            }
+        }
+
+        function moveDown() {
+            currentPiece.y++;
+            if (collision()) {
+                currentPiece.y--;
+                merge();
+                clearLines();
+                currentPiece = spawnPiece();
+                if (collision()) {
+                    // Гра закінчена
+                    board = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+                    score = 0;
+                    scoreElement.innerText = score;
+                }
+            }
+            dropCounter = 0;
+        }
+
+        function moveLeft() {
+            currentPiece.x--;
+            if (collision()) currentPiece.x++;
+        }
+
+        function moveRight() {
+            currentPiece.x++;
+            if (collision()) currentPiece.x--;
+        }
+
+        function rotate() {
+            const originalShape = currentPiece.shape;
+            const N = currentPiece.shape.length;
+            let rotated = Array.from({ length: N }, () => Array(N).fill(0));
+            for (let r = 0; r < N; r++) {
+                for (let c = 0; c < N; c++) {
+                    rotated[c][N - 1 - r] = currentPiece.shape[r][c];
+                }
+            }
+            currentPiece.shape = rotated;
+            if (collision()) {
+                currentPiece.shape = originalShape;
+            }
+        }
+
+        function dropInstant() {
+            while (!collision()) {
+                currentPiece.y++;
+            }
+            currentPiece.y--;
+            merge();
+            clearLines();
+            currentPiece = spawnPiece();
+            dropCounter = 0;
+        }
+
+        // Керування кнопками
+        document.getElementById('btn-left').addEventListener('click', moveLeft);
+        document.getElementById('btn-right').addEventListener('click', moveRight);
+        document.getElementById('btn-rotate').addEventListener('click', rotate);
+        document.getElementById('btn-down').addEventListener('click', dropInstant);
+
+        // Керування свайпами
+        let touchStartX = 0;
+        let touchStartY = 0;
+        let touchTime = 0;
+
+        window.addEventListener('touchstart', (e) => {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+            touchTime = Date.now();
+        }, {passive: false});
+
+        window.addEventListener('touchend', (e) => {
+            let dx = e.changedTouches[0].clientX - touchStartX;
+            let dy = e.changedTouches[0].clientY - touchStartY;
+            let dt = Date.now() - touchTime;
+
+            if (Math.abs(dx) < 20 && Math.abs(dy) < 20 && dt < 200) {
+                rotate();
+                return;
+            }
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+                if (dx > 30) moveRight();
+                else if (dx < -30) moveLeft();
+            } else {
+                if (dy > 30) dropInstant();
+            }
+        }, {passive: false});
+
+        // Головний цикл гри
+        function update(time = 0) {
+            const deltaTime = time - lastTime;
+            lastTime = time;
+            dropCounter += deltaTime;
+
+            if (dropCounter > dropInterval) {
+                moveDown();
+            }
+
+            drawBoard();
+            drawPiece();
+            requestAnimationFrame(update);
+        }
+
+        requestAnimationFrame(update);
+    </script>
+</body>
+</html>
