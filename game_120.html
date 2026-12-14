@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>АТБ: Нічна Зміна</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0d1b2a;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 480px;
+            margin: 0 auto;
+            background: linear-gradient(to bottom, #1b263b, #0d1b2a);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: #ffffff;
+        }
+        #ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            color: #fff;
+            font-size: 18px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.7);
+            pointer-events: none;
+            z-index: 10;
+        }
+        .badge {
+            background: rgba(0, 0, 0, 0.5);
+            padding: 5px 12px;
+            border-radius: 20px;
+            border: 2px solid #e63946;
+        }
+        #start-screen, #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(13, 27, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            color: #fff;
+            text-align: center;
+            padding: 20px;
+        }
+        h1 {
+            color: #e63946;
+            font-size: 32px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+        p {
+            font-size: 16px;
+            margin-bottom: 30px;
+            color: #a8dadc;
+        }
+        .btn {
+            background-color: #e63946;
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 20px;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(230, 57, 70, 0.4);
+            transition: transform 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+        #controls-hint {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255,255,255,0.6);
+            font-size: 14px;
+            pointer-events: none;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="ui">
+        <div class="badge" id="score-display">🛍️ 0 грн</div>
+        <div class="badge" id="lives-display">❤️ 3</div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="controls-hint">Свайпай ліворуч/праворуч або тапай</div>
+
+    <div id="start-screen">
+        <h1>АТБ: Нічна Зміна</h1>
+        <p>Лови акційні товари та гроші, уникай зіпсованих продуктів!</p>
+        <button class="btn" id="start-btn">ПОЧАТИ</button>
+    </div>
+
+    <div id="game-over-screen" style="display: none;">
+        <h1>Зірвано Зміну!</h1>
+        <p id="final-score">Ти заробив: 0 грн</p>
+        <button class="btn" id="restart-btn">ЩЕ РАЗ</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Налаштування ретина-дисплеїв
+    function resize() {
+        const container = document.getElementById('game-container');
+        canvas.width = container.clientWidth * window.devicePixelRatio;
+        canvas.height = container.clientHeight * window.devicePixelRatio;
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    let gameWidth = canvas.width / window.devicePixelRatio;
+    let gameHeight = canvas.height / window.devicePixelRatio;
+
+    // Стан гри
+    let gameState = 'START'; // START, PLAYING, GAMEOVER
+    let score = 0;
+    let lives = 3;
+    let gameSpeed = 3;
+    let spawnTimer = 0;
+
+    // Гравець (Касир/Візок)
+    const lanes = [gameWidth * 0.2, gameWidth * 0.5, gameWidth * 0.8];
+    let currentLane = 1;
+    let player = {
+        x: lanes[currentLane],
+        y: gameHeight - 120,
+        size: 50,
+        targetX: lanes[currentLane]
+    };
+
+    // Об'єкти падіння
+    let items = [];
+    const itemTypes = [
+        { emoji: '🍺', type: 'good', points: 10, name: 'Жигуль' },
+        { emoji: '🥖', type: 'good', points: 'Vika', name: 'Хліб' },
+        { emoji: '🍗', type: 'good', points: 25, name: 'Курочка' },
+        { emoji: '🐟', type: 'bad', damage: 1, name: 'Тухла риба' },
+        { emoji: '🗑️', type: 'bad', damage: 1, name: 'Сміття' }
+    ];
+
+    // Керування свайпами
+    let touchStartX = 0;
+    let touchStartY = 0;
+
+    window.addEventListener('touchstart', e => {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+    });
+
+    window.addEventListener('touchend', e => {
+        if (gameState !== 'PLAYING') return;
+        let touchEndX = e.changedTouches[0].clientX;
+        let touchEndY = e.changedTouches[0].clientY;
+        
+        let diffX = touchEndX - touchStartX;
+        let diffY = touchEndY - touchStartY;
+
+        // Спрацьовує якщо рух горизонтальний і більший за 30px
+        if (Math.abs(diffX) > Math.abs(diffY) && Math.abs(diffX) > 30) {
+            if (diffX > 0 && currentLane < lanes.length - 1) {
+                currentLane++;
+            } else if (diffX < 0 && currentLane > 0) {
+                currentLane--;
+            }
+        } else {
+            // Клік по екрану (таб) - перемикає лінії по черзі або в бік тапа
+            if (touchEndX < gameWidth / 2 && currentLane > 0) {
+                currentLane--;
+            } else if (touchEndX >= gameWidth / 2 && currentLane < lanes.length - 1) {
+                currentLane++;
+            }
+        }
+        player.targetX = lanes[currentLane];
+    });
+
+    // Керування клавіатурою для десктопу
+    window.addEventListener('keydown', e => {
+        if (gameState !== 'PLAYING') return;
+        if (e.key === 'ArrowLeft' && currentLane > 0) {
+            currentLane--;
+        } else if (e.key === 'ArrowRight' && currentLane < lanes.length - 1) {
+            currentLane++;
+        }
+        player.targetX = lanes[currentLane];
+    });
+
+    function startGame() {
+        score = 0;
+        lives = 3;
+        gameSpeed = 4;
+        items = [];
+        currentLane = 1;
+        player.targetX = lanes[currentLane];
+        player.x = lanes[currentLane];
+        gameState = 'PLAYING';
+        document.getElementById('start-screen').style.display = 'none';
+        document.getElementById('game-over-screen').style.display = 'none';
+        updateUI();
+    }
+
+    function gameOver() {
+        gameState = 'GAMEOVER';
+        document.getElementById('final-score').innerText = `Ти заробив: ${score} грн`;
+        document.getElementById('game-over-screen').style.display = 'flex';
+    }
+
+    function updateUI() {
+        document.getElementById('score-display').innerText = `🛍️ ${score} грн`;
+        document.getElementById('lives-display').innerText = `❤️ ${lives}`;
+    }
+
+    function spawnItem() {
+        let laneIndex = Math.floor(Math.random() * lanes.length);
+        let template = itemTypes[Math.floor(Math.random() * itemTypes.length)];
+        
+        // Зменшимо шанс поганих предметів на старті
+        if (score < 50 && template.type === 'bad' && Math.random() > 0.3) {
+            template = itemTypes[0];
+        }
+
+        items.push({
+            x: lanes[laneIndex],
+            y: -50,
+            emoji: template.emoji,
+            type: template.type,
+            value: template.points || 15,
+            damage: template.damage || 1,
+            speed: gameSpeed + Math.random() * 2,
+            size: 40
+        });
+    }
+
+    function update() {
+        if (gameState !== 'PLAYING') return;
+
+        // Плавне переміщення гравця
+        player.x += (player.targetX - player.x) * 0.2;
+
+        // Спавн об'єктів
+        spawnTimer++;
+        if (spawnTimer > 40 - Math.min(score / 20, 25)) {
+            spawnItem();
+            spawnTimer = 0;
+            // Поступове збільшення швидкості
+            gameSpeed = 4 + (score / 100);
+        }
+
+        // Оновлення предметів
+        for (let i = items.length - 1; i >= 0; i--) {
+            let item = items[i];
+            item.y += item.speed;
+
+            // Перевірка зіткнення з кошиком
+            let dist = Math.hypot(player.x - item.x, player.y - item.y);
+            if (dist < player.size) {
+                if (item.type === 'good') {
+                    score += item.value;
+                } else {
+                    lives -= item.damage;
+                    if (lives <= 0) {
+                        gameOver();
+                    }
+                }
+                items.splice(i, 1);
+                updateUI();
+                continue;
+            }
+
+            // Видалення якщо впало
+            if (item.y > gameHeight + 50) {
+                items.splice(i, 1);
+            }
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, gameWidth, gameHeight);
+
+        // Малювання ліній магазину (підлоги)
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+        ctx.lineWidth = 4;
+        lanes.forEach(lane => {
+            ctx.beginPath();
+            ctx.moveTo(lane, 0);
+            ctx.lineTo(lane, gameHeight);
+            ctx.stroke();
+        });
+
+        // Малювання гравця (Кошик АТБ)
+        ctx.font = '48px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🛒', player.x, player.y);
+
+        // Малювання предметів
+        items.forEach(item => {
+            ctx.font = '36px Arial';
+            ctx.fillText(item.emoji, item.x, item.y);
+        });
+    }
+
+    function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    // Кнопки
+    document.getElementById('start-btn').addEventListener('click', startGame);
+    document.getElementById('restart-btn').addEventListener('click', startGame);
+
+    // Запуск циклу
+    loop();
+</script>
+
+</body>
+</html>
