@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Кубіки Складати</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body {
+            background-color: #1a1a1a;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            height: 100%;
+            max-height: 700px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            background: #222;
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+        }
+        header {
+            width: 100%;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #2a2a2a;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-bottom: 2px solid #333;
+        }
+        canvas {
+            background: #111;
+            flex-grow: 1;
+            width: 100%;
+            display: block;
+        }
+        .controls {
+            width: 100%;
+            padding: 15px;
+            display: flex;
+            justify-content: space-around;
+            background: #2a2a2a;
+            border-top: 2px solid #333;
+        }
+        .btn {
+            background: #ffcc00;
+            color: #111;
+            border: none;
+            padding: 15px 25px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border-radius: 10px;
+            cursor: pointer;
+            width: 40%;
+            text-align: center;
+            box-shadow: 0 4px #cca300;
+            transition: all 0.1s;
+        }
+        .btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 #cca300;
+        }
+        #game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            display: none;
+        }
+        #game-over-screen h1 {
+            font-size: 2.5rem;
+            color: #ff4444;
+            margin-bottom: 10px;
+        }
+        #game-over-screen p {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <header>
+        <span>Рахунок: <span id="score">0</span></span>
+        <span>Рекорд: <span id="best">0</span></span>
+    </header>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="controls">
+        <button class="btn" id="leftBtn">◀</button>
+        <button class="btn" id="rightBtn">▶</button>
+    </div>
+
+    <div id="game-over-screen">
+        <h1>КРЕМБЛ!</h1>
+        <p>Ваш рахунок: <span id="final-score">0</span></p>
+        <button class="btn" id="restartBtn" style="width: 80%;">ЗНОВУ</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const finalScoreEl = document.getElementById('final-score');
+    const gameOverScreen = document.getElementById('game-over-screen');
+
+    function resize() {
+        canvas.width = canvas.parentElement.clientWidth;
+        canvas.height = canvas.parentElement.clientHeight - document.querySelector('header').offsetHeight - document.querySelector('.controls').offsetHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    let score = 0;
+    let best = localStorage.getItem('stack_best') || 0;
+    bestEl.innerText = best;
+
+    let gameState = 'PLAYING'; // PLAYING, FALLING, GAMEOVER
+    let cameraY = 0;
+    let targetCameraY = 0;
+
+    const blockWidth = 120;
+    const blockHeight = 40;
+    let scrollSpeed = 2;
+
+    let stack = [];
+    let currentBlock = null;
+
+    class Block {
+        constructor(x, y, width, height, color) {
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = height;
+            this.color = color;
+            this.dir = 1;
+            this.speed = 3;
+        }
+
+        update() {
+            this.x += this.speed * this.dir;
+            if (this.x + this.width > canvas.width || this.x < 0) {
+                this.dir *= -1;
+            }
+        }
+
+        draw() {
+            ctx.fillStyle = this.color;
+            ctx.fillRect(this.x, canvas.height - this.y - cameraY, this.width, this.height);
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(this.x, canvas.height - this.y - cameraY, this.width, this.height);
+        }
+    }
+
+    class FallingPiece {
+        constructor(x, y, width, height, color, dir) {
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = height;
+            this.color = color;
+            this.vx = dir * 2;
+            this.vy = 0;
+            this.gravity = 0.5;
+        }
+
+        update() {
+            this.x += this.vx;
+            this.vy += this.gravity;
+            this.y -= this.vy;
+        }
+
+        draw() {
+            ctx.fillStyle = this.color;
+            ctx.fillRect(this.x, canvas.height - this.y - cameraY, this.width, this.height);
+        }
+    }
+
+    let fallingPieces = [];
+
+    function initGame() {
+        score = 0;
+        scoreEl.innerText = score;
+        stack = [];
+        fallingPieces = [];
+        cameraY = 0;
+        targetCameraY = 0;
+        gameState = 'PLAYING';
+        gameOverScreen.style.display = 'none';
+
+        // Базовий блок
+        let baseColor = `hsl(${Math.random() * 360}, 80%, 60%)`;
+        stack.push(new Block(canvas.width / 2 - blockWidth / 2, 0, blockWidth, blockHeight, baseColor));
+
+        spawnNewBlock();
+    }
+
+    function spawnNewBlock() {
+        let lastBlock = stack[stack.length - 1];
+        let hue = (stack.length * 25) % 360;
+        let color = `hsl(${hue}, 80%, 60%)`;
+        currentBlock = new Block(0, lastBlock.y + blockHeight, lastBlock.width, blockHeight, color);
+        currentBlock.speed = 3 + Math.floor(stack.length / 5); // Збільшуємо швидкість з висотою
+    }
+
+    function dropBlock() {
+        if (gameState !== 'PLAYING') return;
+
+        let lastBlock = stack[stack.length - 1];
+        let diff = currentBlock.x - lastBlock.x;
+
+        if (Math.abs(diff) >= lastBlock.width) {
+            // Повне промахування
+            gameState = 'GAMEOVER';
+            finalScoreEl.innerText = score;
+            gameOverScreen.style.display = 'flex';
+            if (score > best) {
+                best = score;
+                localStorage.setItem('stack_best', best);
+                bestEl.innerText = best;
+            }
+            return;
+        }
+
+        // Обрізаємо блок
+        let newWidth = lastBlock.width - Math.abs(diff);
+        let newX = diff > 0 ? currentBlock.x : lastBlock.x;
+
+        // Шматок що падає
+        let cutWidth = Math.abs(diff);
+        let cutX = diff > 0 ? currentBlock.x + newWidth : currentBlock.x;
+        if (cutWidth > 0) {
+            fallingPieces.push(new FallingPiece(cutX, currentBlock.y, cutWidth, blockHeight, currentBlock.color, currentBlock.dir));
+        }
+
+        // Оновлюємо поточний блок
+        currentBlock.width = newWidth;
+        currentBlock.x = newX;
+        stack.push(currentBlock);
+
+        score++;
+        scoreEl.innerText = score;
+
+        // Зсув камери якщо високо
+        if (stack.length > 5) {
+            targetCameraY += blockHeight;
+        }
+
+        spawnNewBlock();
+    }
+
+    // Керування
+    function handleAction() {
+        if (gameState === 'PLAYING') {
+            dropBlock();
+        }
+    }
+
+    document.getElementById('leftBtn').addEventListener('click', handleAction);
+    document.getElementById('rightBtn').addEventListener('click', handleAction);
+    document.getElementById('restartBtn').addEventListener('click', initGame);
+
+    canvas.addEventListener('pointerdown', (e) => {
+        handleAction();
+    });
+
+    // Головний цикл
+    function update() {
+        if (gameState === 'PLAYING') {
+            currentBlock.update();
+        }
+
+        // Плавний зсув камери
+        if (cameraY < targetCameraY) {
+            cameraY += (targetCameraY - cameraY) * 0.1;
+        }
+
+        // Оновлення шматочків, що падають
+        for (let i = fallingPieces.length - 1; i >= 0; i--) {
+            fallingPieces[i].update();
+            if (fallingPieces[i].y < cameraY - 100) {
+                fallingPieces.splice(i, 1);
+            }
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Малюємо стек
+        for (let block of stack) {
+            block.draw();
+        }
+
+        // Малюємо шматки що падають
+        for (let piece of fallingPieces) {
+            piece.draw();
+        }
+
+        // Малюємо поточний рухомий блок
+        if (gameState === 'PLAYING' && currentBlock) {
+            currentBlock.draw();
+        }
+    }
+
+    function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    initGame();
+    loop();
+</script>
+
+</body>
+</html>
