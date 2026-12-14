@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Космічний Свайпер</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #0b0b1a;
+            font-family: 'Courier New', Courier, monospace;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        canvas {
+            display: block;
+            background: radial-gradient(circle at center, #1b1b3a 0%, #050510 100%);
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            color: #fff;
+            font-size: 20px;
+            font-weight: bold;
+            pointer-events: none;
+            text-shadow: 0 0 5px #00ffff;
+        }
+        #start-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(5, 5, 16, 0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #fff;
+            text-align: center;
+            padding: 20px;
+            z-index: 10;
+        }
+        h1 {
+            font-size: 32px;
+            color: #00ffff;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px #00ffff;
+        }
+        p {
+            font-size: 16px;
+            color: #a0a0c0;
+            max-width: 300px;
+            margin-bottom: 30px;
+            line-height: 1.4;
+        }
+        .btn {
+            background: #ff007f;
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 0 15px #ff007f;
+            transition: transform 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    <div id="ui">
+        <div id="score-display">РАУНД: 0</div>
+        <div id="lives-display">ЖИТТЯ: ❤️❤️❤️</div>
+    </div>
+    <div id="start-screen">
+        <h1>КОСМІЧНИЙ СВАЙПЕР</h1>
+        <p>Свайпайте вліво або вправо, щоб переміщувати корабель. Ухиляйтесь від червоних метеоритів та збирайте енергію!</p>
+        <button class="btn" id="start-btn">ПОЧАТИ ГРУ</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const startScreen = document.getElementById('start-screen');
+    const startBtn = document.getElementById('start-btn');
+    const scoreDisplay = document.getElementById('score-display');
+    const livesDisplay = document.getElementById('lives-display');
+
+    let width, height;
+    function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    let gameRunning = false;
+    let score = 0;
+    let lives = 3;
+    
+    // Lanes setup
+    const lanesCount = 3;
+    let currentLane = 1; // 0: left, 1: center, 2: right
+    let laneWidth = 0;
+
+    const player = {
+        y: 0,
+        radius: 30,
+        x: 0,
+        targetX: 0
+    };
+
+    let objects = [];
+    let spawnTimer = 0;
+    let spawnInterval = 60; // frames
+    let gameSpeed = 5;
+
+    function initGame() {
+        laneWidth = width / lanesCount;
+        currentLane = 1;
+        player.y = height - 120;
+        player.x = getLaneX(currentLane);
+        player.targetX = player.x;
+        objects = [];
+        score = 0;
+        lives = 3;
+        gameSpeed = 5;
+        spawnTimer = 0;
+        updateUI();
+    }
+
+    function getLaneX(lane) {
+        return lane * laneWidth + laneWidth / 2;
+    }
+
+    // Touch controls (Swipes)
+    let touchStartX = 0;
+    let touchStartY = 0;
+
+    window.addEventListener('touchstart', (e) => {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+    }, {passive: false});
+
+    window.addEventListener('touchmove', (e) => {
+        e.preventDefault(); // Prevent scrolling
+    }, {passive: false});
+
+    window.addEventListener('touchend', (e) => {
+        if (!gameRunning) return;
+        let touchEndX = e.changedTouches[0].clientX;
+        let touchEndY = e.changedTouches[0].clientY;
+        
+        let diffX = touchEndX - touchStartX;
+        let diffY = touchEndY - touchStartY;
+
+        if (Math.abs(diffX) > Math.abs(diffY)) {
+            if (diffX > 30) {
+                // Swipe Right
+                if (currentLane < lanesCount - 1) currentLane++;
+            } else if (diffX < -30) {
+                // Swipe Left
+                if (currentLane > 0) currentLane--;
+            }
+            player.targetX = getLaneX(currentLane);
+        }
+    }, {passive: false});
+
+    // Keyboard support for testing on desktop
+    window.addEventListener('keydown', (e) => {
+        if (!gameRunning) return;
+        if (e.key === 'ArrowLeft' && currentLane > 0) {
+            currentLane--;
+        } else if (e.key === 'ArrowRight' && currentLane < lanesCount - 1) {
+            currentLane++;
+        }
+        player.targetX = getLaneX(currentLane);
+    });
+
+    startBtn.addEventListener('click', () => {
+        startScreen.style.display = 'none';
+        initGame();
+        gameRunning = true;
+        loop();
+    });
+
+    function updateUI() {
+        scoreDisplay.innerText = `РАУНД: ${score}`;
+        let hearts = '';
+        for(let i=0; i<lives; i++) hearts += '❤️';
+        livesDisplay.innerText = `ЖИТТЯ: ${hearts}`;
+    }
+
+    class GameObject {
+        constructor(lane, type) {
+            this.lane = lane;
+            this.x = getLaneX(lane);
+            this.y = -50;
+            this.type = type; // 'obstacle' or 'coin'
+            this.radius = 25;
+        }
+        update() {
+            this.y += gameSpeed;
+        }
+        draw() {
+            ctx.font = '35px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            let emoji = this.type === 'obstacle' ? '☄️' : '⭐';
+            ctx.fillText(emoji, this.x, this.y);
+        }
+    }
+
+    function spawnObject() {
+        let lane = Math.floor(Math.random() * lanesCount);
+        let type = Math.random() < 0.7 ? 'obstacle' : 'coin';
+        objects.push(new GameObject(lane, type));
+    }
+
+    function loop() {
+        if (!gameRunning) return;
+
+        // Logic
+        player.x += (player.targetX - player.x) * 0.2;
+
+        spawnTimer++;
+        if (spawnTimer >= spawnInterval) {
+            spawnTimer = 0;
+            spawnObject();
+            if (spawnInterval > 25) spawnInterval -= 0.5;
+            gameSpeed += 0.02;
+        }
+
+        for (let i = objects.length - 1; i >= 0; i--) {
+            let obj = objects[i];
+            obj.update();
+
+            // Collision check
+            let dist = Math.hypot(player.x - obj.x, player.y - obj.y);
+            if (dist < player.radius + obj.radius - 10) {
+                if (obj.type === 'obstacle') {
+                    lives--;
+                    if (lives <= 0) {
+                        gameOver();
+                    }
+                } else {
+                    score += 10;
+                }
+                objects.splice(i, 1);
+                updateUI();
+                continue;
+            }
+
+            // Remove off-screen
+            if (obj.y > height + 50) {
+                if (obj.type === 'coin') {
+                    score += 1;
+                    updateUI();
+                }
+                objects.splice(i, 1);
+            }
+        }
+
+        // Render
+        ctx.clearRect(0, 0, width, height);
+
+        // Draw lanes lines
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+        ctx.lineWidth = 2;
+        for (let i = 1; i < lanesCount; i++) {
+            ctx.beginPath();
+            ctx.moveTo(i * laneWidth, 0);
+            ctx.lineTo(i * laneWidth, height);
+            ctx.stroke();
+        }
+
+        // Draw player
+        ctx.font = '45px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('🚀', player.x, player.y);
+
+        // Draw objects
+        for (let obj of objects) {
+            obj.draw();
+        }
+
+        requestAnimationFrame(loop);
+    }
+
+    function gameOver() {
+        gameRunning = false;
+        startScreen.style.display = 'flex';
+        startScreen.querySelector('h1').innerText = 'ГРУ ЗАВЕРШЕНО';
+        startScreen.querySelector('p').innerText = `Ваш рахунок: ${score}\nСпробу
