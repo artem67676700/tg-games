@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Еволюція Хрестиків-Нуликів</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body {
+            background-color: #121212;
+            color: #ffffff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            padding: 20px 0;
+        }
+        header {
+            text-align: center;
+        }
+        h1 {
+            font-size: 1.5rem;
+            margin-bottom: 5px;
+            color: #00ffcc;
+            text-shadow: 0 0 10px rgba(0,255,204,0.3);
+        }
+        #status {
+            font-size: 1rem;
+            color: #aaaaaa;
+            min-height: 1.5em;
+        }
+        .board-container {
+            position: relative;
+            width: 90vw;
+            height: 90vw;
+            max-width: 400px;
+            max-height: 400px;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            background: #1e1e1e;
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+        }
+        .controls {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            width: 90vw;
+            max-width: 400px;
+        }
+        .btn-row {
+            display: flex;
+            gap: 10px;
+            width: 100%;
+        }
+        button {
+            flex: 1;
+            background: #2a2a2a;
+            color: #00ffcc;
+            border: 2px solid #00ffcc;
+            padding: 12px;
+            font-size: 1rem;
+            font-weight: bold;
+            border-radius: 12px;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            transition: 0.1s;
+        }
+        button:active {
+            background: #00ffcc;
+            color: #121212;
+            transform: scale(0.96);
+        }
+        .hint {
+            font-size: 0.8rem;
+            color: #666;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>НЕКСТ-ТАК-ТОЕ</h1>
+        <div id="status">Хід гравця: ❌</div>
+    </header>
+
+    <div class="board-container">
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+    </div>
+
+    <div class="controls">
+        <div class="hint">Керування: тап по клітинці АБО свайп для ходу в центр/угли</div>
+        <div class="btn-row">
+            <button id="modeBtn">Режим: 1 Гравець</button>
+            <button id="resetBtn">Скинути</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const statusEl = document.getElementById('status');
+        const resetBtn = document.getElementById('resetBtn');
+        const modeBtn = document.getElementById('modeBtn');
+
+        let board = Array(9).fill(null);
+        let currentPlayer = 'X'; // X або O
+        let isAI = true;
+        let gameOver = false;
+        let winningLine = null;
+        let animProgress = 0;
+
+        // Змінні для свайпів
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        const winPatterns = [
+            [0,1,2], [3,4,5], [6,7,8], // рядки
+            [0,3,6], [1,4,7], [2,5,8], // стовпчики
+            [0,4,8], [2,4,6]           // діагоналі
+        ];
+
+        function initGame() {
+            board = Array(9).fill(null);
+            currentPlayer = 'X';
+            gameOver = false;
+            winningLine = null;
+            animProgress = 0;
+            statusEl.textContent = "Хід гравця: ❌";
+            draw();
+        }
+
+        function checkWin(currentBoard) {
+            for (let pattern of winPatterns) {
+                const [a, b, c] = pattern;
+                if (currentBoard[a] && currentBoard[a] === currentBoard[b] && currentBoard[a] === currentBoard[c]) {
+                    return { winner: currentBoard[a], line: pattern };
+                }
+            }
+            if (!currentBoard.includes(null)) {
+                return { winner: 'Draw', line: null };
+            }
+            return null;
+        }
+
+        function makeMove(index) {
+            if (gameOver || board[index] !== null) return false;
+
+            board[index] = currentPlayer;
+            
+            const result = checkWin(board);
+            if (result) {
+                gameOver = true;
+                winningLine = result.line;
+                if (result.winner === 'Draw') {
+                    statusEl.textContent = "Нічия!";
+                } else {
+                    statusEl.textContent = `Переможець: ${result.winner === 'X' ? '❌' : '⭕'}!`;
+                }
+                animateWin();
+            } else {
+                currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+                statusEl.textContent = `Хід гравця: ${currentPlayer === 'X' ? '❌' : '⭕'}`;
+                
+                if (isAI && currentPlayer === 'O' && !gameOver) {
+                    setTimeout(aiMove, 300);
+                }
+            }
+            draw();
+            return true;
+        }
+
+        // Штучний інтелект (мінімакс)
+        function aiMove() {
+            if (gameOver) return;
+            let bestScore = -Infinity;
+            let move;
+            
+            for (let i = 0; i < 9; i++) {
+                if (board[i] === null) {
+                    board[i] = 'O';
+                    let score = minimax(board, 0, false);
+                    board[i] = null;
+                    if (score > bestScore) {
+                        bestScore = score;
+                        move = i;
+                    }
+                }
+            }
+            if (move !== undefined) {
+                makeMove(move);
+            }
+        }
+
+        function minimax(currentBoard, depth, isMaximizing) {
+            let result = checkWin(currentBoard);
+            if (result) {
+                if (result.winner === 'O') return 10 - depth;
+                if (result.winner === 'X') return depth - 10;
+                if (result.winner === 'Draw') return 0;
+            }
+
+            if (isMaximizing) {
+                let bestScore = -Infinity;
+                for (let i = 0; i < 9; i++) {
+                    if (currentBoard[i] === null) {
+                        currentBoard[i] = 'O';
+                        let score = minimax(currentBoard, depth + 1, false);
+                        currentBoard[i] = null;
+                        bestScore = Math.max(score, bestScore);
+                    }
+                }
+                return bestScore;
+            } else {
+                let bestScore = Infinity;
+                for (let i = 0; i < 9; i++) {
+                    if (currentBoard[i] === null) {
+                        currentBoard[i] = 'X';
+                        let score = minimax(currentBoard, depth + 1, true);
+                        currentBoard[i] = null;
+                        bestScore = Math.min(score, bestScore);
+                    }
+                }
+                return bestScore;
+            }
+        }
+
+        // Малювання
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Сітка
+            ctx.strokeStyle = '#2a2a2a';
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+
+            const step = canvas.width / 3;
+
+            for (let i = 1; i < 3; i++) {
+                // Вертикальні
+                ctx.beginPath();
+                ctx.moveTo(step * i, 20);
+                ctx.lineTo(step * i, canvas.height - 20);
+                ctx.stroke();
+
+                // Горизонтальні
+                ctx.beginPath();
+                ctx.moveTo(20, step * i);
+                ctx.lineTo(canvas.width - 20, step * i);
+                ctx.stroke();
+            }
+
+            // Фігури
+            for (let i = 0; i < 9; i++) {
+                if (!board[i]) continue;
+
+                const row = Math.floor(i / 3);
+                const col = i % 3;
+                const x = col * step + step / 2;
+                const y = row * step + step / 2;
+                const size = step * 0.3;
+
+                if (board[i] === 'X') {
+                    ctx.strokeStyle = '#00ffcc';
+                    ctx.lineWidth = 8;
+                    ctx.beginPath();
+                    ctx.moveTo(x - size, y - size);
+                    ctx.lineTo(x + size, y + size);
+                    ctx.moveTo(x + size, y - size);
+                    ctx.lineTo(x - size, y + size);
+                    ctx.stroke();
+                } else {
+                    ctx.strokeStyle = '#ff0077';
+                    ctx.lineWidth = 8;
+                    ctx.beginPath();
+                    ctx.arc(x, y, size, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+            }
+
+            // Лінія перемоги
+            if (winningLine) {
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 8;
+                const startCell = winningLine[0];
+                const endCell = winningLine[2];
+                
+                const startX = (startCell % 3) * step + step / 2;
+                const startY = Math.floor(startCell / 3) * step + step / 2;
+                const endX = (endCell % 3) * step + step / 2;
+                const endY = Math.floor(endCell / 3) * step + step / 2;
+
+                ctx.beginPath();
+                ctx.moveTo(startX, startY);
+                ctx.lineTo(
+                    startX + (endX - startX) * animProgress, 
+                    startY + (endY - startY) * animProgress
+                );
+                ctx.stroke();
+            }
+        }
+
+        function animateWin() {
+            if (!winningLine) return;
+            animProgress += 0.05;
+            draw();
+            if (animProgress < 1) {
+                requestAnimationFrame(animateWin);
+            }
+        }
+
+        // Обробка подій (Тапи та Свайпи)
+        canvas.addEventListener('pointerdown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            touchStartX = e.clientX - rect.left;
+            touchStartY = e.clientY - rect.top;
+        });
+
+        canvas.addEventListener('pointerup', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const touchEndX = e.clientX - rect.left;
+            const touchEndY = e.clientY - rect.top;
+
+            const diffX = touchEndX - touchStartX;
+            const diffY = touchEndY - touchStartY;
+            const threshold = 40;
+
+            if (Math.abs(diffX) > threshold || Math.abs(diffY) > threshold) {
+                // Свайп обробка: робить хід у стратегічні позиції
+                if (Math.abs(diffX) > Math.abs(diffY)) {
+                    if (diffX > 0) makeMove(5); // Свайп вправо -> серединний правий
+                    else makeMove(3);         // Свайп вліво -> серединний лівий
+                } else {
+                    if (diffY > 0) makeMove(7); // Свайп вниз -> низ
+                    else makeMove(1);         // Свайп вгору -> верх
+                }
+            } else {
+                // Звичайний тап
+                const step = canvas.width / 3;
+                const col = Math.floor(touchStartX / step);
+                const row = Math.floor(touchStartY / step);
+                const index = row * 3 + col;
+                if (index >= 0 && index < 9) {
+                    makeMove(index);
+                }
+            }
+        });
+
+        resetBtn.addEventListener('click', initGame);
+
+        modeBtn.addEventListener('click', () => {
+            isAI = !isAI;
+            modeBtn.textContent = isAI ? "Режим: 1 Гравець" : "Режим: 2 Гравця";
+            initGame();
+        });
+
+        // Початковий запуск
+        initGame();
+    </script>
+</body>
+</html>
