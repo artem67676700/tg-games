@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Монетний Клікер</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            margin: 0;
+            padding: 0;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #1a1a2e;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            color: #fff;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 10px;
+            max-width: 480px;
+            margin: 0 auto;
+        }
+        .header {
+            text-align: center;
+            z-index: 10;
+        }
+        .score-board {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #ffd700;
+            text-shadow: 0 2px 10px rgba(255, 215, 0, 0.3);
+            margin-bottom: 5px;
+        }
+        .cps-board {
+            font-size: 0.9rem;
+            color: #a0a0c0;
+        }
+        #canvas-container {
+            position: relative;
+            flex-grow: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+        }
+        canvas {
+            display: block;
+            cursor: pointer;
+        }
+        .combo-bar-container {
+            width: 80%;
+            height: 6px;
+            background: #2a2a40;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-bottom: 10px;
+            z-index: 10;
+        }
+        .combo-bar {
+            width: 0%;
+            height: 100%;
+            background: #ff4757;
+            transition: width 0.1s linear;
+        }
+        .shop {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 10px;
+            backdrop-filter: blur(5px);
+            z-index: 10;
+            max-height: 35vh;
+            overflow-y: auto;
+        }
+        .shop-title {
+            font-size: 1rem;
+            margin-bottom: 8px;
+            text-align: center;
+            color: #a0a0c0;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .upgrades-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .upgrade-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: none;
+            border-radius: 10px;
+            padding: 10px 15px;
+            color: #fff;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .upgrade-btn:active {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        .upgrade-btn.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .upgrade-info {
+            text-align: left;
+        }
+        .upgrade-name {
+            font-weight: bold;
+            font-size: 0.9rem;
+        }
+        .upgrade-desc {
+            font-size: 0.75rem;
+            color: #a0a0c0;
+        }
+        .upgrade-price {
+            font-weight: bold;
+            color: #ffd700;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div class="header">
+            <div class="score-board" id="score">0</div>
+            <div class="cps-board" id="cps">Дохід за сек: 0</div>
+        </div>
+
+        <div class="combo-bar-container">
+            <div class="combo-bar" id="comboBar"></div>
+        </div>
+
+        <div id="canvas-container">
+            <canvas id="gameCanvas"></canvas>
+        </div>
+
+        <div class="shop">
+            <div class="shop-title">Покращення</div>
+            <div class="upgrades-list" id="upgradesList"></div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Глобальний стан гри
+        let gameState = {
+            score: 0,
+            clickPower: 1,
+            autoPower: 0,
+            combo: 1,
+            comboTime: 0,
+            maxComboTime: 300, // 5 секунд при 60 fps
+            upgrades: [
+                { id: 'cursor', name: 'Авто-клікер', desc: '+1 монета/сек', cost: 15, cps: 1, count: 0, costMult: 1.15 },
+                { id: 'coin', name: 'Золота монетка', desc: '+1 до кліку', cost: 50, power: 1, count: 0, costMult: 1.25 },
+                { id: 'factory', name: 'Монетна шахта', desc: '+8 монет/сек', cost: 200, cps: 8, count: 0, costMult: 1.15 },
+                { id: 'crit', name: 'Гостра інтуїція', desc: '+5 до кліку', cost: 500, power: 5, count: 0, costMult: 1.30 }
+            ]
+        };
+
+        // Анімаційні елементи (літаючі цифри, частинки)
+        let floatTexts = [];
+        let particles = [];
+
+        // Налаштування розмірів канвасу
+        function resizeCanvas() {
+            const container = document.getElementById('canvas-container');
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Об'єкт основної монети
+        const coinObj = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            radius: Math.min(canvas.width, canvas.height) * 0.28,
+            scale: 1,
+            targetScale: 1,
+            rotation: 0
+        };
+
+        // Оновлення позиції монети при ресайзі
+        function updateCoinPos() {
+            coinObj.x = canvas.width / 2;
+            coinObj.y = canvas.height / 2;
+            coinObj.radius = Math.min(canvas.width, canvas.height) * 0.25;
+        }
+        window.addEventListener('resize', updateCoinPos);
+
+        // Обробка кліків та тапів
+        function handleClick(x, y) {
+            const dx = x - coinObj.x;
+            const dy = y - coinObj.y;
+            
+            if (dx * dx + dy * dy <= coinObj.radius * coinObj.radius * coinObj.scale) {
+                // Клік по монеті
+                const gained = gameState.clickPower * gameState.combo;
+                gameState.score += gained;
+                
+                // Анімація монети
+                coinObj.targetScale = 0.85;
+                setTimeout(() => coinObj.targetScale = 1, 50);
+
+                // Комбо система
+                gameState.comboTime = gameState.maxComboTime;
+                if (gameState.combo < 5) gameState.combo = Math.min(5, gameState.combo + 0.2);
+
+                // Візуальні ефекти
+                addFloatText(`+${gained.toFixed(0)}`, x, y, gameState.combo > 1 ? '#ff4757' : '#ffd700');
+                createParticles(x, y);
+            }
+        }
+
+        // Події введення (підтримка тач та миші)
+        canvas.addEventListener('pointerdown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            handleClick(e.clientX - rect.left, e.clientY - rect.top);
+        });
+
+        // Класи для ефектів
+        function addFloatText(text, x, y, color) {
+            floatTexts.push({
+                text: text,
+                x: x,
+                y: y,
+                alpha: 1,
+                color: color,
+                vy: -2
+            });
+        }
+
+        function createParticles(x, y) {
+            for (let i = 0; i < 6; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6 - 2,
+                    alpha: 1,
+                    size: Math.random() * 4 + 2,
+                    color: Math.random() > 0.5 ? '#ffd700' : '#ffa502'
+                });
+            }
+        }
+
+        // Покупка покращень
+        function buyUpgrade(index) {
+            const up = gameState.upgrades[index];
+            if (gameState.score >= up.cost) {
+                gameState.score -= up.cost;
+                up.count++;
+                up.cost = Math.floor(up.cost * up.costMult);
+
+                if (up.cps) gameState.autoPower += up.cps;
+                if (up.power) gameState.clickPower += up.power;
+
+                updateShopUI();
+            }
+        }
+
+        // Оновлення HTML магазину
+        const upgradesListEl = document.getElementById('upgradesList');
+        function initShopUI() {
+            upgradesListEl.innerHTML = '';
+            gameState.upgrades.forEach((up, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'upgrade-btn';
+                btn.id = `up-btn-${index}`;
+                btn.innerHTML = `
+                    <div class="upgrade-info">
+                        <div class="upgrade-name">${up.name} (${up.count})</div>
+                        <div class="upgrade-desc">${up.desc}</div>
+                    </div>
+                    <div class="upgrade-price" id="up-price-${index}">${up.cost} 🪙</div>
+                `;
+                btn.onclick = () => buyUpgrade(index);
+                upgradesListEl.appendChild(btn);
+            });
+        }
+
+        function updateShopUI() {
+            gameState.upgrades.forEach((up, index) => {
+                const btn = document.getElementById(`up-btn-${index}`);
+                const priceEl = document.getElementById(`up-price-${index}`);
+                priceEl.innerText = `${up.cost} 🪙`;
+                
+                if (gameState.score >= up.cost) {
+                    btn.classList.remove('disabled');
+                } else {
+                    btn.classList.add('disabled');
+                }
+                btn.querySelector('.upgrade-name').innerText = `${up.name} (${up.count})`;
+            });
+        }
+
+        // Головний цикл гри
+        let lastTime = Date.now();
+        function gameLoop() {
+            const now = Date.now();
+            const dt = (now - lastTime) / 1000;
+            lastTime = now;
+
+            // Пасивний дохід
+            if (gameState.autoPower > 0) {
+                gameState.score += gameState.autoPower * dt;
+            }
+
+            // Комбо таймер
+            if (gameState.comboTime > 0) {
+                gameState.comboTime--;
+                if (gameState.comboTime === 0) {
+                    gameState.combo = 1;
+                }
+            }
+
+            // Оновлення інтерфейсу
+            document.getElementById('score').innerText = Math.floor(gameState.score).toLocaleString();
+            document.getElementById('cps').innerText = `Дохід за сек: ${gameState.autoPower.toFixed(1)}`;
+            
+            const comboPercent = (gameState.comboTime / gameState.maxComboTime) * 100;
+            document.getElementById('comboBar').style.width = `${comboPercent}%`;
+            
+            updateShopUI();
+
+            // Рендеринг Canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Анімація пружини монети
+            coinObj.scale += (coinObj.targetScale - coinObj.scale) * 0.2;
+            coinObj.rotation += 0.005;
+
+            // Малюємо монету
+            ctx.save();
+            ctx.translate(coinObj.x, coinObj.y);
+            ctx.scale(coinObj.scale, coinObj.scale);
+            
+            // Тінь монети
+            ctx.beginPath();
+            ctx.arc(0, 5, coinObj.radius, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+            ctx.fill();
+
+            // Тіло монети
+            ctx.beginPath();
+            ctx.arc(0, 0, coinObj.radius, 0, Math.PI * 2);
+            const gradient = ctx.createRadialGradient(-coinObj.radius/3, -coinObj.radius/3, 5, 0, 0, coinObj.radius);
+            gradient.addColorStop(0, '#ffeaa7');
+            gradient.addColorStop(0.5, '#f39c12');
+            gradient.addColorStop(1, '#d35400');
+            ctx.fillStyle = gradient;
+            ctx.fill();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#f1c40f';
+            ctx.stroke();
+
+            // Символ на монеті
+            ctx.fillStyle = '#fff';
+            ctx.font = `bold ${coinObj.radius * 1.1}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.shadowColor = 'rgba(0,0,0,0.3)';
+            ctx.shadowBlur = 4;
+            ctx.fillText('🪙', 0, 0);
+
+            ctx.restore();
+
+            // Рендер частинок
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= 0.03;
+                if (p.alpha <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.alpha;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+
+            // Рендер літаючих текстуок
+            for (let i = floatTexts.length - 1; i >= 0; i--) {
+                let ft = floatTexts[i];
+                ft.y += ft.vy;
+                ft.alpha -= 0.02;
+                if (ft.alpha <= 0) {
+                    floatTexts.splice(i, 1);
+                    continue;
+                }
+                ctx.fillStyle = ft.color;
+                ctx.globalAlpha = ft.alpha;
+                ctx.font = 'bold 24px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.globalAlpha = 1;
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Запуск
+        initShopUI();
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
