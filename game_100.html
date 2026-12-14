@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Приват 24: Симулятор Витрат</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            touch-action: manipulation;
+        }
+
+        body {
+            background-color: #121212;
+            color: #ffffff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #game-container {
+            width: 100%;
+            max-width: 480px;
+            height: 100%;
+            max-height: 850px;
+            background: #0f1115;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+            overflow: hidden;
+        }
+
+        /* Top Bar */
+        .header {
+            background: #191c24;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #2a2e3d;
+        }
+
+        .logo {
+            font-size: 18px;
+            font-weight: bold;
+            color: #ff6600;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .logo span {
+            background: #ff6600;
+            color: #fff;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        /* Screens */
+        .screen {
+            flex: 1;
+            display: none;
+            flex-direction: column;
+            overflow-y: auto;
+            padding: 15px;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .screen.active {
+            display: flex;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Bank Screen */
+        .card-bal {
+            background: linear-gradient(135deg, #2c313d, #1a1d26);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border: 1px solid #383e52;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card-bal::after {
+            content: "₴";
+            position: absolute;
+            right: -10px;
+            bottom: -20px;
+            font-size: 100px;
+            color: rgba(255,255,255,0.03);
+            font-weight: bold;
+        }
+
+        .card-title {
+            font-size: 14px;
+            color: #8c92a4;
+            margin-bottom: 5px;
+        }
+
+        .card-amount {
+            font-size: 32px;
+            font-weight: bold;
+            color: #4cd964;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: #191c24;
+            padding: 12px;
+            border-radius: 12px;
+            border: 1px solid #2a2e3d;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #8c92a4;
+        }
+
+        .stat-val {
+            font-size: 16px;
+            font-weight: bold;
+            margin-top: 4px;
+        }
+
+        .action-btn {
+            background: #ff6600;
+            color: white;
+            border: none;
+            padding: 15px;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: bold;
+            width: 100%;
+            cursor: pointer;
+            margin-bottom: 10px;
+            box-shadow: 0 4px 15px rgba(255, 102, 0, 0.3);
+            transition: transform 0.1s;
+        }
+
+        .action-btn:active {
+            transform: scale(0.97);
+        }
+
+        /* Shop Screen */
+        .shop-category {
+            font-size: 14px;
+            color: #8c92a4;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .items-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .item-card {
+            background: #191c24;
+            border-radius: 14px;
+            padding: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border: 1px solid #2a2e3d;
+        }
+
+        .item-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .item-icon {
+            font-size: 36px;
+            background: #232733;
+            width: 55px;
+            height: 55px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+        }
+
+        .item-name {
+            font-size: 15px;
+            font-weight: bold;
+            margin-bottom: 2px;
+        }
+
+        .item-price {
+            font-size: 13px;
+            color: #4cd964;
+        }
+
+        .buy-btn {
+            background: #2a2e3d;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 13px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .buy-btn:enabled {
+            background: #ff6600;
+        }
+
+        .buy-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Minigame Screen */
+        #game-canvas {
+            background: #000;
+            width: 100%;
+            height: 350px;
+            border-radius: 14px;
+            border: 1px solid #2a2e3d;
+            display: block;
+        }
+
+        .game-info {
+            text-align: center;
+            margin: 10px 0;
+            font-size: 14px;
+            color: #8c92a4;
+        }
+
+        .swipe-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .control-btn {
+            background: #191c24;
+            border: 1px solid #2a2e3d;
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            font-size: 20px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        /* Navigation Bar */
+        .nav-bar {
+            display: flex;
+            background: #151821;
+            border-top: 1px solid #2a2e3d;
+            padding: 8px 0;
+        }
+
+        .nav-item {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #6c7284;
+            font-size: 11px;
+            cursor: pointer;
+            gap: 4px;
+            padding: 6px 0;
+            transition: color 0.2s;
+        }
+
+        .nav-item span.icon {
+            font-size: 20px;
+        }
+
+        .nav-item.active {
+            color: #ff6600;
+        }
+
+        /* Popup Notification */
+        #notification {
+            position: absolute;
+            top: 70px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-50px);
+            background: #2c313d;
+            color: #fff;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 14px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+            border: 1px solid #485066;
+            opacity: 0;
+            transition: all 0.3s ease;
+            pointer-events: none;
+            z-index: 100;
+            white-space: nowrap;
+        }
+
+        #notification.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="notification">Сповіщення</div>
+
+        <!-- Header -->
+        <div class="header">
+            <div class="logo"><span>Приват</span> 24</div>
+            <div id="current-time" style="font-size: 13px; color: #8c92a4;">12:00</div>
+        </div>
+
+        <!-- SCREEN 1: BANK -->
+        <div id="screen-bank" class="screen active">
+            <div class="card-bal">
+                <div class="card-title">Універсальна картка (Кредитка)</div>
+                <div class="card-amount" id="balance-display">₴10,000</div>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Дохід за клік</div>
+                    <div class="stat-val" id="stat-click">+₴100</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Пасив / сек</div>
+                    <div class="stat-val" id="stat-passive">+₴0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Витрачено</div>
+                    <div class="stat-val" id="stat-spent" style="color: #ff5252;">₴0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Активів</div>
+                    <div class="stat-val" id="stat-assets">0</div>
+                </div>
+            </div>
+
+            <button class="action-btn" id="work-btn">робота / зп 💼</button>
+        </div>
+
+        <!-- SCREEN 2: SHOP -->
+        <div id="screen-shop" class="screen">
+            <div class="shop-category">Маркетплейс</div>
+            <div class="items-list" id="shop-items">
+                <!-- Генерується через JS -->
+            </div>
+        </div>
+
+        <!-- SCREEN 3: MINIGAME (Delivery Courier) -->
+        <div id="screen-game" class="screen">
+            <div class="shop-category">Кур'єр Glovo (Заробіток)</div>
+            <canvas id="game-canvas"></canvas>
+            <div class="game-info">Ухиляйся від бордюрів, збирай замовлення!</div>
+            <div class="swipe-controls">
+                <button class="control-btn" id="btn-left">⬅️ Вліво</button>
+                <button class="control-btn" id="btn-right">Вправо ➡️</button>
+            </div>
+        </div>
+
+        <!-- Navigation -->
+        <div class="nav-bar">
+            <div class="nav-item active" onclick="switchScreen('bank', this)">
+                <span class="icon">💳</span>
+                Банк
+            </div>
+            <div class="nav-item" onclick="switchScreen('shop', this)">
+                <span class="icon">🛒</span>
+                Магазин
+            </div>
+            <div class="nav-item" onclick="switchScreen('game', this)">
+                <span class="icon">🚀</span>
+                Доставка
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Game State
+        let game = {
+            balance: 10000,
+            clickPower: 100,
+            passiveIncome: 0,
+            totalSpent: 0,
+            assetsCount: 0
+        };
+
+        // Shop Items
+        const items = [
+            { id: 1, name: "Кава з сиропом", icon: "☕", price: 150, income: 5, type: 'passive', owned: 0 },
+            { id: 2, name: "Шаурма потрійна", icon: "🌯", price: 450, income: 15, type: 'passive', owned: 0 },
+            { id: 3, name: "Новий Айфон", icon: "📱", price: 45000, income: 100, type: 'click', owned: 0 },
+            { id: 4, name: "Б/У Ланос", icon: "🚗", price: 120000, income: 500, type: 'click', owned: 0 },
+            { id: 5, name: "Квартира в Києві", icon: "🏢", price: 1800000, income: 2500, type: 'passive', owned: 0 },
+            { id: 6, name: "Яхта Приват", icon: "🛥️", price: 10000000, income: 15000, type: 'passive', owned: 0 }
+        ];
+
+        // Format Money
+        function fmt(num) {
+            return "₴" + Math.floor(num).toLocaleString();
+        }
+
+        // Notification system
+        let notifTimeout;
+        function showNotification(text) {
+            const notif = document.getElementById('notification');
+            notif.innerText = text;
+            notif.classList.add('show');
+            clearTimeout(notifTimeout);
+            notifTimeout = setTimeout(() => {
+                notif.classList.remove('show');
+            }, 2000);
+        }
+
+        // UI Updates
+        function updateUI() {
+            document.getElementById('balance-display').innerText = fmt(game.balance);
+            document.getElementById('stat-click').innerText = "+" + fmt(game.clickPower);
+            document.getElementById('stat-passive').innerText = "+" + fmt(game.passiveIncome);
+            document.getElementById('stat-spent').innerText = fmt(game.totalSpent);
+            document.getElementById('stat-assets').innerText = game.assetsCount;
+
+            const itemsContainer = document.getElementById('shop-items');
+            itemsContainer.innerHTML = '';
+            
+            items.forEach(item => {
+                const canBuy = game.balance >= item.price;
+                const div = document.createElement('div');
+                div.className = 'item-card';
+                div.innerHTML = `
+                    <div class="item-info">
+                        <div class="item-icon">${item.icon}</div>
+                        <div>
+                            <div class="item-name">${item.name} <span style="font-size:11px; color:#8c92a4;">(x${item.owned})</span></div>
+                            <div class="item-price">${fmt(item.price)}</div>
+                        </div>
+                    </div>
+                    <button class="buy-btn" ${canBuy ? '' : 'disabled'} onclick="buyItem(${item.id})">Купити</button>
+                `;
+                itemsContainer.appendChild(div);
+            });
+        }
+
+        // Screen Switcher
+        function switchScreen(screenName, el) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+
+            document.getElementById('screen-' + screenName).classList.add('active');
+            if(el) el.classList.add('active');
+
+            if(screenName === 'game' && !gameRunning) {
+                initGame();
+            }
+        }
+
+        // Work / Earn click
+        document.getElementById('work-btn').addEventListener('click', () => {
+            game.balance += game.clickPower;
+            showNotification(`Зарплата отримана! +${fmt(game.clickPower)}`);
+            updateUI();
+        });
+
+        // Buy item logic
+        window.buyItem = function(id) {
+            const item = items.find(i => i.id === id);
+            if(game.balance >= item.price) {
+                game.balance -= item.price;
+                game.totalSpent += item.price;
+                item.owned++;
+                game.assetsCount++;
+
+                if(item.type === 'passive') {
+                    game.passiveIncome += item.income;
+                } else {
+                    game.clickPower += item.income;
+                }
+
+                item.price = Math.floor(item.price * 1.15); // Ціна росте
+                showNotification(`Придбано: ${item.name} 🎉`);
+                updateUI();
+            }
+        }
+
+        // Passive Income Loop
+        setInterval(() => {
+            if(game.passiveIncome > 0) {
+                game.balance += game.passiveIncome / 10;
+                updateUI();
+            }
+        }, 100);
+
+        // Clock Loop
+        setInterval(() => {
+            const d = new Date();
+            document.getElementById('current-time').innerText = 
+                String(d.getHours()).padStart(2,'0') + ":" + String(d.getMinutes()).padStart(2,'0');
+        }, 1000);
+
+        // --- MINI GAME (Delivery Runner) ---
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let gameRunning = false;
+        let playerX = 1; // 0: Left, 1: Center, 2: Right
+        let obstacles = [];
+        let score = 0;
+        let gameSpeed = 3;
+        let spawnTimer = 0;
+
+        function resizeCanvas() {
+            canvas.width = canvas.parentElement.clientWidth - 30;
+            canvas.height = 300;
+        }
+
+        function initGame() {
+            resizeCanvas();
+            gameRunning = true;
+            playerX = 1;
+            obstacles = [];
+            score = 0;
+            gameSpeed = 4;
+            requestAnimationFrame(updateGame);
+        }
+
+        function updateGame() {
+            if (!gameRunning) return;
+
+            // Logic
+            spawnTimer++;
+            if(spawnTimer > 60) {
+                spawnTimer = 0;
+                let lane = Math.floor(Math.random() * 3);
+                obstacles.push({ lane: lane, y: -40, type: Math.random() > 0.3 ? 'obs' : 'money' });
+            }
+
+            for(let i = obstacles.length - 1; i >= 0; i--) {
+                obstacles[i].y += gameSpeed;
+
+                // Collision check
+                if(obstacles[i].y > 220 && obstacles[i].y < 270 && obstacles[i].lane === playerX) {
+                    if(obstacles[i].type === 'money') {
+                        game.balance += 500;
+                        showNotification("+₴500 чайових!");
+                        obstacles.splice(i, 1);
+                        updateUI();
+                    } else {
+                        // Crash
+                        gameRunning = false;
+                        showNotification("Ви врізались в бордюр! 💥");
+                        return;
+                    }
+                }
+
+                // Remove offscreen
+                if(obstacles[i] && obstacles[i].y > canvas.height) {
+                    obstacles.splice(i, 1);
+                    score += 10;
+                }
+            }
+
+            // Draw
+            ctx.fillStyle = '#12141c';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Lanes
+            ctx.strokeStyle = '#2a2e3d';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([10, 10]);
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 3, 0); ctx.lineTo(canvas.width / 3, canvas.height);
+            ctx.moveTo((canvas.width / 3) * 2, 0); ctx.lineTo((canvas.width / 3) * 2, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Draw Player (Scooter courier)
+            let laneWidth = canvas.width / 3;
+            let pX = playerX * laneWidth + laneWidth / 2;
+            ctx.font = '30px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('🛵', pX, 250);
+
+            // Draw Obstacles
+            obstacles.forEach(obs => {
+                let oX = obs.lane * laneWidth + laneWidth / 2;
+                ctx.fillText(obs.type === 'money' ? '💵' : '🚧', oX, obs.y);
+            });
+
+            // Draw Score
+            ctx.fillStyle = '#fff';
+            ctx.font = '14px sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText("Дистанція: " + score, 20, 30);
+
+            requestAnimationFrame(updateGame);
+        }
+
+        // Controls
+        document.getElementById('btn-left').addEventListener('click', () => {
+            if(playerX > 0) playerX--;
+        });
+        document.getElementById('btn-right').addEventListener('click', () => {
+            if(playerX < 2) playerX++;
+        });
+
+        // Swipe support on canvas
+        let touchStartX = 0;
+        canvas.addEventListener('touchstart', e => {
+            touchStartX = e.touches[0].clientX;
+        });
+        canvas.addEventListener('touchend', e => {
+            let diff = e.changedTouches[0].clientX - touchStartX;
+            if(Math.abs(diff) > 30) {
+                if(diff > 0 && playerX < 2) playerX++;
+                if(diff < 0 && playerX > 0) playerX--;
+            } else if(!gameRunning) {
+                initGame();
+            }
+        });
+        canvas.addEventListener('click', () => {
+            if(!gameRunning) initGame();
+        });
+
+        // Initial setup
+        updateUI();
+    </script>
+</body>
+</html>
