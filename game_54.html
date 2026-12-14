@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Лопай Шарики</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #1a2a6c, #b21f1f, #fdbb2d);
+            font-family: Arial, sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            color: white;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            pointer-events: none;
+        }
+        #menu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0,0,0,0.6);
+            color: white;
+            z-index: 10;
+        }
+        h1 {
+            font-size: 40px;
+            margin-bottom: 10px;
+            text-align: center;
+            text-shadow: 0 0 10px #ff00de;
+        }
+        p {
+            font-size: 18px;
+            margin-bottom: 30px;
+            text-align: center;
+            padding: 0 20px;
+        }
+        .btn {
+            background: #ff0055;
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 22px;
+            font-weight: bold;
+            border-radius: 50px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div>Рахунок: <span id="score">0</span></div>
+        <div>Життя: <span id="lives">❤️ 3</span></div>
+    </div>
+
+    <div id="menu">
+        <h1>🎈 ЛОПАЙ ШАРИКИ 🎈</h1>
+        <p>Тапай або проводь пальцем по кульках, щоб лопати їх! Не пропускай червоні бомби!</p>
+        <button class="btn" id="startBtn">ГРАТИ</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const livesEl = document.getElementById('lives');
+        const menuEl = document.getElementById('menu');
+        const startBtn = document.getElementById('startBtn');
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        let score = 0;
+        let lives = 3;
+        let isPlaying = false;
+        let balloons = [];
+        let particles = [];
+        let spawnTimer = 0;
+
+        const colors = ['#FF5733', '#33FF57', '#3357FF', '#F3FF33', '#FF33F3', '#33FFF0'];
+
+        class Balloon {
+            constructor() {
+                this.radius = Math.random() * 20 + 25;
+                this.x = Math.random() * (canvas.width - this.radius * 2) + this.radius;
+                this.y = canvas.height + this.radius;
+                this.speed = Math.random() * 2 + 2;
+                this.color = colors[Math.floor(Math.random() * colors.length)];
+                this.isBomb = Math.random() < 0.15; // 15% шанс бомби
+                this.wobble = Math.random() * Math.PI * 2;
+                this.wobbleSpeed = Math.random() * 0.05 + 0.02;
+            }
+
+            update() {
+                this.y -= this.speed;
+                this.wobble += this.wobbleSpeed;
+                this.x += Math.sin(this.wobble) * 1.5;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+
+                if (this.isBomb) {
+                    // Бомба
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = '#222';
+                    ctx.fill();
+                    ctx.lineWidth = 3;
+                    ctx.strokeStyle = '#ff0000';
+                    ctx.stroke();
+                    
+                    ctx.font = `${this.radius}px Arial`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('💣', 0, 0);
+                } else {
+                    // Кулька
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, this.radius, this.radius * 1.15, 0, 0, Math.PI * 2);
+                    ctx.fillStyle = this.color;
+                    ctx.fill();
+
+                    // Блік
+                    ctx.beginPath();
+                    ctx.ellipse(-this.radius * 0.3, -this.radius * 0.4, this.radius * 0.2, this.radius * 0.1, Math.PI / 4, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+                    ctx.fill();
+
+                    // Хвостик кульки
+                    ctx.beginPath();
+                    ctx.moveTo(0, this.radius * 1.15);
+                    ctx.lineTo(-4, this.radius * 1.3);
+                    ctx.lineTo(4, this.radius * 1.3);
+                    ctx.fillStyle = this.color;
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.size = Math.random() * 6 + 4;
+                this.speedX = (Math.random() - 0.5) * 8;
+                this.speedY = (Math.random() - 0.5) * 8;
+                this.alpha = 1;
+            }
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                this.alpha -= 0.03;
+            }
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = Math.max(this.alpha, 0);
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function handleTouch(clientX, clientY) {
+            if (!isPlaying) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const x = clientX - rect.left;
+            const y = clientY - rect.top;
+
+            for (let i = balloons.length - 1; i >= 0; i--) {
+                const b = balloons[i];
+                const dist = Math.hypot(b.x - x, b.y - y);
+
+                if (dist < b.radius + 15) { // Зона кліку трохи більша для зручності
+                    if (b.isBomb) {
+                        lives--;
+                        createExplosion(b.x, b.y, '#ff0000', 30);
+                    } else {
+                        score += 10;
+                        createExplosion(b.x, b.y, b.color, 15);
+                    }
+                    balloons.splice(i, 1);
+                    updateUI();
+
+                    if (lives <= 0) {
+                        gameOver();
+                    }
+                    break;
+                }
+            }
+        }
+
+        // Керування тапом та свайпом
+        canvas.addEventListener('touchstart', (e) => {
+            for (let touch of e.touches) {
+                handleTouch(touch.clientX, touch.clientY);
+            }
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            handleTouch(e.clientX, e.clientY);
+        });
+
+        function createExplosion(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle(x, y, color));
+            }
+        }
+
+        function updateUI() {
+            scoreEl.textContent = score;
+            livesEl.textContent = '❤️ '.repeat(Math.max(0, lives));
+        }
+
+        function startGame() {
+            score = 0;
+            lives = 3;
+            balloons = [];
+            particles = [];
+            isPlaying = true;
+            menuEl.style.display = 'none';
+            updateUI();
+            loop();
+        }
+
+        function gameOver() {
+            isPlaying = false;
+            menuEl.style.display = 'flex';
+            menuEl.querySelector('h1').textContent = 'ГРУ ЗАВЕРШЕНО';
+            menuEl.querySelector('p').textContent = `Твій рахунок: ${score}`;
+            startBtn.textContent = 'ГРАТИ ЗНОВУ';
+        }
+
+        startBtn.addEventListener('click', startGame);
+
+        function loop() {
+            if (!isPlaying) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+/            // Спавн кульок
+            spawnTimer++;
+            if (spawnTimer > Math.max(20, 60 - Math.floor(score / 50))) {
+                balloons.push(new Balloon());
+                spawnTimer = 0;
+            }
+
+            // Оновлення та малювання кульок
+            for (let i = balloons.length - 1; i >= 0; i--) {
+                balloons[i].update();
+                balloons[i].draw();
+
+                // Виліт за екран (пропущена кулька)
+                if (balloons[i].y < -balloons[i].radius * 2) {
+                    if (!balloons[i].isBomb) {
+                        lives--;
+                        updateUI();
+                        if (lives <= 0) {
+                            gameOver();
+                        }
+                    }
+                    balloons.splice(i, 1);
+                }
+            }
+
+            // Оновлення та малювання частинок
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update();
+                particles[i].draw();
+                if (particles[i].alpha <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            requestAnimationFrame(loop);
+        }
+    </script>
+</body>
+</html>
