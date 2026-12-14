@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Нічний Кошмар</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+            margin: 0;
+            padding: 0;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050508;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        canvas {
+            display: block;
+            background: #0b0b12;
+            box-shadow: 0 0 30px rgba(0,0,0,0.9);
+        }
+        #ui {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            right: 15px;
+            display: flex;
+            justify-content: space-between;
+            color: #cc2222;
+            font-size: 20px;
+            font-weight: bold;
+            text-shadow: 0 0 8px #ff0000;
+            pointer-events: none;
+            z-index: 10;
+        }
+        #battery-ui {
+            color: #ffaa00;
+            text-shadow: 0 0 8px #ff7700;
+        }
+        #screen-flash {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: red;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 20;
+            transition: opacity 0.1s;
+        }
+        #overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(5, 5, 8, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 30;
+            color: #fff;
+            padding: 20px;
+            text-align: center;
+        }
+        h1 {
+            color: #d11a2a;
+            font-size: 32px;
+            margin-bottom: 15px;
+            text-shadow: 0 0 10px #ff0000;
+        }
+        p {
+            color: #aaa;
+            font-size: 16px;
+            margin-bottom: 25px;
+            line-height: 1.4;
+        }
+        .btn {
+            background: #220000;
+            border: 2px solid #d11a2a;
+            color: #ff5555;
+            padding: 15px 30px;
+            font-size: 18px;
+            font-family: inherit;
+            font-weight: bold;
+            border-radius: 8px;
+            box-shadow: 0 0 15px rgba(209, 26, 42, 0.4);
+            cursor: pointer;
+        }
+        .btn:active {
+            background: #d11a2a;
+            color: #fff;
+        }
+        #controls-hint {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            color: #555;
+            font-size: 14px;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="ui">
+        <div id="score-ui">Світло: <span id="score">0</span>/5</div>
+        <div id="battery-ui">⚡ <span id="battery">100</span>%</div>
+    </div>
+    <div id="screen-flash"></div>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="overlay">
+        <h1 id="overlay-title">НІЧНИЙ КОШМАР</h1>
+        <p id="overlay-text">Збери 5 джерел світла (🕯️).<br>Уникай темних привидів (👻).<br>Свайпай екраном для руху.</p>
+        <button class="btn" id="start-btn">ПОЧАТИ ГРУ</button>
+    </div>
+    
+    <div id="controls-hint">Свайпай у будь-який бік для переміщення</div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// Адаптація під розмір екрану смартфона зі збереженням пропорцій
+const WIDTH = 400;
+const HEIGHT = 700;
+canvas.width = WIDTH;
+canvas.height = HEIGHT;
+
+let gameState = 'START'; // START, PLAYING, GAMEOVER, WIN
+let score = 0;
+let battery = 100;
+let flashTimer = 0;
+
+const player = {
+    x: WIDTH / 2,
+    y: HEIGHT / 2,
+    size: 30,
+    speed: 5,
+    targetX: WIDTH / 2,
+    targetY: HEIGHT / 2
+};
+
+let candles = [];
+let ghosts = [];
+
+function initGame() {
+    score = 0;
+    battery = 100;
+    player.x = WIDTH / 2;
+    player.y = HEIGHT / 2;
+    player.targetX = WIDTH / 2;
+    player.targetY = HEIGHT / 2;
+    
+    candles = [];
+    ghosts = [];
+    
+    // Створення свічок
+    for (let i = 0; i < 5; i++) {
+        spawnCandle();
+    }
+    
+    // Створення привидів
+    for (let i = 0; i < 3; i++) {
+        spawnGhost();
+    }
+    
+    updateUI();
+}
+
+function spawnCandle() {
+    candles.push({
+        x: Math.random() * (WIDTH - 60) + 30,
+        y: Math.random() * (HEIGHT - 100) + 50,
+        size: 25
+    });
+}
+
+function spawnGhost() {
+    ghosts.push({
+        x: Math.random() < 0.5 ? -30 : WIDTH + 30,
+        y: Math.random() * HEIGHT,
+        size: 35,
+        speed: 1.2 + Math.random() * 1.5
+    });
+}
+
+// Керування свайпами
+let touchStartX = 0;
+let touchStartY = 0;
+
+window.addEventListener('touchstart', (e) => {
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+}, { passive: false });
+
+window.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (gameState !== 'PLAYING') return;
+    
+    let touchX = e.touches[0].clientX;
+    let touchY = e.touches[0].clientY;
+    
+    let dx = touchX - touchStartX;
+    let dy = touchY - touchStartY;
+    
+    player.targetX = Math.max(30, Math.min(WIDTH - 30, player.x + dx * 0.15));
+    player.targetY = Math.max(50, Math.min(HEIGHT - 50, player.y + dy * 0.15));
+}, { passive: false });
+
+// Підтримка миші для десктопного тестування
+let isMouseDown = false;
+window.addEventListener('mousedown', (e) => {
+    isMouseDown = true;
+    updateMousePos(e);
+});
+window.addEventListener('mousemove', (e) => {
+    if (isMouseDown && gameState === 'PLAYING') {
+        updateMousePos(e);
+    }
+});
+window.addEventListener('mouseup', () => { isMouseDown = false; });
+
+function updateMousePos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = WIDTH / rect.width;
+    const scaleY = HEIGHT / rect.height;
+    player.targetX = (e.clientX - rect.left) * scaleX;
+    player.targetY = (e.clientY - rect.top) * scaleY;
+}
+
+function update() {
+    if (gameState !== 'PLAYING') return;
+    
+    // Плавний рух до цілі
+    player.x += (player.targetX - player.x) * 0.2;
+    player.y += (player.targetY - player.y) * 0.2;
+    
+    // Витрата батареї
+    battery -= 0.03;
+    if (battery <= 0) {
+        battery = 0;
+        triggerGameOver("Батарея розрядилася у темряві...");
+        return;
+    }
+    
+    // Рух привидів за гравцем
+    ghosts.forEach(ghost => {
+        let angle = Math.atan2(player.y - ghost.y, player.x - ghost.x);
+        ghost.x += Math.cos(angle) * ghost.speed;
+        ghost.y += Math.sin(angle) * ghost.speed;
+        
+        // Перевірка зіткнення з привидом
+        let dist = Math.hypot(player.x - ghost.x, player.y - ghost.y);
+        if (dist < (player.size/2 + ghost.size/2 - 10)) {
+            triggerGameOver("Тебе схопив кошмар!");
+        }
+    });
+    
+    // Перевірка збору свічок
+    candles.forEach((candle, index) => {
+        let dist = Math.hypot(player.x - candle.x, player.y - candle.y);
+        if (dist < player.size + 10) {
+            candles.splice(index, 1);
+            score++;
+            battery = Math.min(100, battery + 25); // Відновлення батареї
+            
+            if (score >= 5) {
+                gameState = 'WIN';
+                showOverlay("ПЕРЕМОГА!", "Ти розігнав темряву та вижив!", "ГРАТИ ЗНОВУ");
+            } else {
+                spawnCandle();
+                // Додаємо нового привида для складності
+                if (Math.random() < 0.6) spawnGhost();
+            }
+        }
+    });
+    
+    updateUI();
+}
+
+function updateUI() {
+    document.getElementById('score').innerText = score;
+    document.getElementById('battery').innerText = Math.floor(battery);
+}
+
+function triggerGameOver(msg) {
+    gameState = 'GAMEOVER';
+    flashScreen();
+    showOverlay("ГРА ЗАВЕРШЕНА", msg, "СПРОБУВАТИ ЗНОВУ");
+}
+
+function flashScreen() {
+    const flash = document.getElementById('screen-flash');
+    flash.style.opacity = '0.7';
+    setTimeout(() => { flash.style.opacity = '0'; }, 150);
+}
+
+function showOverlay(title, text, btnText) {
+    document.getElementById('overlay-title').innerText = title;
+    document.getElementById('overlay-text').innerHTML = text;
+    document.getElementById('start-btn').innerText = btnText;
+    document.getElementById('overlay').style.display = 'flex';
+}
+
+function draw() {
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    
+    // Малювання свічок (🕯️)
+    ctx.font = '24px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    candles.forEach(candle => {
+        ctx.fillText('🕯️', candle.x, candle.y);
+    });
+    
+    // Малювання привидів (👻)
+    ghosts.forEach(ghost => {
+        ctx.fillText('👻', ghost.x, ghost.y);
+    });
+    
+    // Малювання гравця (ліхтарик / 🔦 або герой 🧑)
+    ctx.fillText('🧑', player.x, player.y);
+    
+    // Ефект темряви (скафандор / ліхтар навколо гравця)
+    let gradient = ctx.createRadialGradient(player.x, player.y, 30, player.x, player.y, 160 + (battery * 0.5));
+    gradient.addColorStop(0, 'rgba(5, 5, 8, 0)');
+    gradient.addColorStop(0.7, 'rgba(5, 5, 8, 0.85)');
+    gradient.addColorStop(1, 'rgba(5, 5, 8, 0.98)');
+    
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+document.getElementById('start-btn').addEventListener('click', () => {
+    document.getElementById('overlay').style.display = 'none';
+    initGame();
+    gameState = 'PLAYING';
+});
+
+// Запуск первинного циклу
+loop();
+</script>
+
+</body>
+</html>
