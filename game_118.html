@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Приват24 & Маркет</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #121212;
+            color: #ffffff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        #app {
+            width: 100%;
+            height: 100%;
+            max-width: 480px;
+            background: #0f1115;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            box-shadow: 0 0 20px rgba(0,0,0,0.8);
+        }
+        .header {
+            background: #1a1d24;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #2a2e39;
+        }
+        .logo {
+            font-size: 20px;
+            font-weight: bold;
+            color: #2389ff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .balance-card {
+            background: linear-gradient(135deg, #2389ff, #0056b3);
+            margin: 15px;
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 8px 16px rgba(35, 137, 255, 0.3);
+        }
+        .balance-title {
+            font-size: 14px;
+            opacity: 0.8;
+            margin-bottom: 5px;
+        }
+        .balance-amount {
+            font-size: 32px;
+            font-weight: bold;
+        }
+        .content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0 15px 15px 15px;
+            display: none;
+        }
+        .content.active {
+            display: block;
+        }
+        .section-title {
+            font-size: 18px;
+            margin: 15px 0 10px 0;
+            font-weight: 600;
+        }
+        .actions-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .action-btn {
+            background: #1a1d24;
+            border: 1px solid #2a2e39;
+            border-radius: 12px;
+            padding: 15px 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            color: white;
+            font-size: 12px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .action-btn:active {
+            transform: scale(0.95);
+            background: #2389ff;
+        }
+        .action-icon {
+            font-size: 24px;
+        }
+        .shop-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+        }
+        .shop-item {
+            background: #1a1d24;
+            border: 1px solid #2a2e39;
+            border-radius: 12px;
+            padding: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .item-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .item-emoji {
+            font-size: 32px;
+            background: #2a2e39;
+            padding: 8px;
+            border-radius: 8px;
+        }
+        .item-name {
+            font-size: 15px;
+            font-weight: 600;
+        }
+        .item-desc {
+            font-size: 12px;
+            color: #8a8f98;
+        }
+        .item-price {
+            font-size: 14px;
+            color: #4cd964;
+            margin-top: 4px;
+        }
+        .buy-btn {
+            background: #2389ff;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .buy-btn:disabled {
+            background: #2a2e39;
+            color: #555;
+            cursor: not-allowed;
+        }
+        .nav-bar {
+            height: 65px;
+            background: #1a1d24;
+            border-top: 1px solid #2a2e39;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+        }
+        .nav-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            color: #8a8f98;
+            font-size: 11px;
+            cursor: pointer;
+            width: 100%;
+            height: 100%;
+            justify-content: center;
+        }
+        .nav-item.active {
+            color: #2389ff;
+        }
+        .nav-icon {
+            font-size: 20px;
+        }
+        #game-canvas {
+            background: #111;
+            width: 100%;
+            height: 300px;
+            border-radius: 12px;
+            display: block;
+        }
+        .income-popup {
+            position: absolute;
+            color: #4cd964;
+            font-weight: bold;
+            font-size: 18px;
+            pointer-events: none;
+            animation: floatUp 1s ease-out forwards;
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(-50px); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="header">
+            <div class="logo"><span>💳</span> Приват24</div>
+            <div id="time-display">12:00</div>
+        </div>
+
+        <div class="balance-card">
+            <div class="balance-title">Головний рахунок</div>
+            <div class="balance-amount" id="balance">1000 ₴</div>
+        </div>
+
+        <!-- ТЕК УСІХ ВКЛАДОК -->
+        <div class="content active" id="tab-bank">
+            <div class="section-title">Швидкі послуги</div>
+            <div class="actions-grid">
+                <div class="action-btn" onclick="earnMoney(10)">
+                    <span class="action-icon">💼</span>
+                    <span>Робота</span>
+                </div>
+                <div class="action-btn" onclick="openMiniGame()">
+                    <span class="action-icon">🎮</span>
+                    <span>Банкомат</span>
+                </div>
+                <div class="action-btn" onclick="claimDaily()">
+                    <span class="action-icon">🎁</span>
+                    <span>Бонус</span>
+                </div>
+            </div>
+
+            <div class="section-title">Архів покупок</div>
+            <div id="inventory" style="font-size: 13px; color: #8a8f98; background: #1a1d24; padding: 15px; border-radius: 12px;">
+                Поки що ви нічого не купили. Витрачайте гроші в маркеті!
+            </div>
+        </div>
+
+        <div class="content" id="tab-market">
+            <div class="section-title">Онлайн Маркет</div>
+            <div class="shop-grid" id="shop-list">
+                <!-- Товари генеруються через JS -->
+            </div>
+        </div>
+
+        <div class="content" id="tab-game" style="text-align: center;">
+            <div class="section-title">Лови кешбек! (Клікніть щоб почати)</div>
+            <canvas id="game-canvas"></canvas>
+            <div style="margin-top: 10px; font-size: 13px; color: #8a8f98;">Ловіть купюри, уникайте мінусів!</div>
+        </div>
+
+        <div class="nav-bar">
+            <div class="nav-item active" onclick="switchTab('bank', this)">
+                <span class="nav-icon">🏦</span>
+                <span>Банк</span>
+            </div>
+            <div class="nav-item" onclick="switchTab('market', this)">
+                <span class="nav-icon">🛍️</span>
+                <span>Маркет</span>
+            </div>
+            <div class="nav-item" onclick="switchTab('game', this)">
+                <span class="nav-icon">🎮</span>
+                <span>Кешбек</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let state = {
+            money: 1000,
+            inventory: [],
+            clickPower: 10
+        };
+
+        const shopItems = [
+            { id: 1, name: "Кава в заправці", desc: "Енергія на весь день", price: 150, emoji: "☕", owned: false },
+            { id: 2, name: "Смартфон", desc: "Новий флагман", price: 15000, emoji: "📱", owned: false },
+            { id: 3, name: "Електросамокат", desc: "Для швидких поїздок", price: 35000, emoji: "🛴", owned: false },
+            { id: 4, name: "Потужний ПК", desc: "Для ігор та роботи", price: 75000, emoji: "💻", owned: false },
+            { id: 5, name: "Бруківка в місті", desc: "Зате красиво", price: 200000, emoji: "🧱", owned: false },
+            { id: 6, name: "Електромобіль", desc: "Нульові викиди", price: 900000, emoji: "🚗", owned: false },
+            { id: 7, name: "Квартира в Києві", desc: "Власний куточок", price: 2500000, emoji: "🏢", owned: false }
+        ];
+
+        function updateUI() {
+            document.getElementById('balance').innerText = state.money.toLocaleString() + ' ₴';
+            
+            // Render Shop
+            let shopHTML = '';
+            shopItems.forEach(item => {
+                shopHTML += `
+                    <div class="shop-item">
+                        <div class="item-info">
+                            <div class="item-emoji">${item.emoji}</div>
+                            <div>
+                                <div class="item-name">${item.name}</div>
+                                <div class="item-desc">${item.desc}</div>
+                                <div class="item-price">${item.price.toLocaleString()} ₴</div>
+                            </div>
+                        </div>
+                        <button class="buy-btn" ${state.money < item.price || item.owned ? 'disabled' : ''} onclick="buyItem(${item.id})">
+                            ${item.owned ? 'Куплено' : 'Купити'}
+                        </button>
+                    </div>
+                `;
+            });
+            document.getElementById('shop-list').innerHTML = shopHTML;
+
+            // Render Inventory
+            let invContainer = document.getElementById('inventory');
+            if(state.inventory.length > 0) {
+                invContainer.innerHTML = state.inventory.map(i => `${i.emoji} ${i.name}`).join('<br>');
+            }
+        }
+
+        function earnMoney(amount) {
+            state.money += amount;
+            updateUI();
+        }
+
+        function buyItem(id) {
+            let item = shopItems.find(i => i.id === id);
+            if(item && state.money >= item.price && !item.owned) {
+                state.money -= item.price;
+                item.owned = true;
+                state.inventory.push(item);
+                updateUI();
+            }
+        }
+
+        function claimDaily() {
+            state.money += 500;
+            alert('Ви отримали щоденний бонус 500 ₴!');
+            updateUI();
+        }
+
+        function switchTab(tabId, element) {
+            document.querySelectorAll('.content').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            
+            document.getElementById('tab-' + tabId).classList.add('active');
+            element.classList.add('active');
+
+            if(tabId === 'game') {
+                initGame();
+            } else {
+                stopGame();
+            }
+        }
+
+        // Mini-game: Cash catcher
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        let gameInterval;
+        let gameItems = [];
+        let basket = { x: 150, y: 260, width: 60, height: 20 };
+        let gameActive = false;
+
+        function resizeCanvas() {
+            canvas.width = canvas.parentElement.clientWidth - 30;
+            canvas.height = 250;
+            basket.x = canvas.width / 2 - basket.width / 2;
+        }
+
+        function initGame() {
+            resizeCanvas();
+            gameItems = [];
+            gameActive = true;
+            if(!gameInterval) {
+                gameInterval = setInterval(updateGame, 1000 / 30);
+            }
+        }
+
+        function stopGame() {
+            gameActive = false;
+            clearInterval(gameInterval);
+            gameInterval = null;
+        }
+
+        canvas.addEventListener('touchmove', (e) => {
+            let rect = canvas.getBoundingClientRect();
+            let touchX = e.touches[0].clientX - rect.left;
+            basket.x = touchX - basket.width / 2;
+            if(basket.x < 0) basket.x = 0;
+            if(basket.x > canvas.width - basket.width) basket.x = canvas.width - basket.width;
+            e.preventDefault();
+        }, {passive: false});
+
+        canvas.addEventListener('mousemove', (e) => {
+            let rect = canvas.getBoundingClientRect();
+            let mouseX = e.clientX - rect.left;
+            basket.x = mouseX - basket.width / 2;
+        });
+
+        function updateGame() {
+            if (!gameActive) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Spawn items
+            if(Math.random() < 0.08) {
+                gameItems.push({
+                    x: Math.random() * (canvas.width - 30),
+                    y: -30,
+                    size: 30,
+                    type: Math.random() > 0.2 ? 'cash' : 'fine',
+                    value: Math.random() > 0.2 ? 50 : -100,
+                    emoji: Math.random() > 0.2 ? '💵' : '⚡'
+                });
+            }
+
+            // Draw Basket
+            ctx.fillStyle = '#2389ff';
+            ctx.fillRect(basket.x, basket.y, basket.width, basket.height);
+
+            // Update & Draw Items
+            for(let i = gameItems.length - 1; i >= 0; i--) {
+                let itm = gameItems[i];
+                itm.y += 4;
+
+                ctx.font = '24px sans-serif';
+                ctx.fillText(itm.emoji, itm.x, itm.y);
+
+                // Collision
+                if(itm.y >= basket.y && itm.y <= basket.y + basket.height &&
+                   itm.x >= basket.x - 10 && itm.x <= basket.x + basket.width) {
+                    state.money += itm.value;
+                    if(state.money < 0) state.money = 0;
+                    updateUI();
+                    gameItems.splice(i, 1);
+                } else if(itm.y > canvas.height) {
+                    gameItems.splice(i, 1);
+                }
+            }
+        }
+
+        // Time updater
+        setInterval(() => {
+            let d = new Date();
+            let hours = String(d.getHours()).padStart(2, '0');
+            let mins = String(d.getMinutes()).padStart(2, '0');
+            document.getElementById('time-display').innerText = `${hours}:${mins}`;
+        }, 1000);
+
+        updateUI();
+    </script>
+</body>
+</html>
