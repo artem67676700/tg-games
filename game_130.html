@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Блокс міні</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: #1a1a1a;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            height: 100vh;
+            max-height: 800px;
+            background: #87CEEB;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+        }
+        canvas {
+            display: block;
+            background: linear-gradient(to bottom, #4A90E2, #87CEEB);
+            flex: 1;
+        }
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 18px;
+            font-weight: bold;
+            text-shadow: 2px 2px 0px rgba(0,0,0,0.5);
+            pointer-events: none;
+            z-index: 10;
+        }
+        #controls {
+            height: 150px;
+            background: #2c2c2c;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            padding: 10px;
+            border-top: 4px solid #444;
+        }
+        .btn-group {
+            display: flex;
+            gap: 15px;
+        }
+        .control-btn {
+            width: 70px;
+            height: 70px;
+            background: #ffcc00;
+            border: none;
+            border-radius: 50%;
+            font-size: 28px;
+            font-weight: bold;
+            color: #333;
+            box-shadow: 0 6px 0 #b38f00;
+            active-shadow: 0 2px 0 #b38f00;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            outline: none;
+        }
+        .control-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #b38f00;
+        }
+        #jump-btn {
+            background: #ff3366;
+            box-shadow: 0 6px 0 #991f3d;
+        }
+        #jump-btn:active {
+            box-shadow: 0 2px 0 #991f3d;
+        }
+        #shop-modal {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            display: none;
+        }
+        .shop-item {
+            background: #fff;
+            color: #333;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 10px;
+            font-weight: bold;
+            cursor: pointer;
+            width: 80%;
+            text-align: center;
+        }
+        #shop-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: #4CAF50;
+            border: none;
+            padding: 8px 15px;
+            color: white;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            z-index: 15;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="ui">
+        <div id="score-display">🌟 Роббаккси: <span id="robux">0</span></div>
+        <div id="level-display">📍 Рівень: <span id="level">1</span></div>
+    </div>
+    
+    <button id="shop-btn" onclick="toggleShop()">🛒 Скін</button>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="controls">
+        <div class="btn-group">
+            <button class="control-btn" id="left-btn">◀</button>
+            <button class="control-btn" id="right-btn">▶</button>
+        </div>
+        <button class="control-btn" id="jump-btn">▲</button>
+    </div>
+
+    <div id="shop-modal">
+        <h2>Магазин Робін</h2>
+        <div class="shop-item" onclick="setSkin('noob')">🟡 Класичний Нуб (Безкоштовно)</div>
+        <div class="shop-item" onclick="setSkin('pro')">😎 Професіонал (10 роббаксків)</div>
+        <div class="shop-item" onclick="setSkin('hacker')">💻 Хакер (25 роббаксків)</div>
+        <button onclick="toggleShop()" style="margin-top:20px; padding: 10px 20px; background:#ff3366; color:white; border:none; border-radius:10px; font-weight:bold;">Закрити</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resize() {
+        canvas.width = canvas.parentElement.clientWidth;
+        canvas.height = canvas.parentElement.clientHeight - document.getElementById('controls').offsetHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    let robux = 0;
+    let level = 1;
+    let currentSkin = 'noob';
+
+    const player = {
+        x: 50,
+        y: 100,
+        width: 40,
+        height: 50,
+        vx: 0,
+        vy: 0,
+        speed: 4,
+        jumpForce: -11,
+        gravity: 0.5,
+        grounded: false
+    };
+
+    let platforms = [];
+    let gems = [];
+
+    function initLevel() {
+        platforms = [
+            { x: 0, y: canvas.height - 40, width: canvas.width, height: 40, color: '#654321' },
+            { x: 100, y: canvas.height - 120, width: 120, height: 20, color: '#888' },
+            { x: 280, y: canvas.height - 200, width: 120, height: 20, color: '#888' },
+            { x: 80, y: canvas.height - 280, width: 100, height: 20, color: '#888' },
+            { x: 220, y: canvas.height - 360, width: 150, height: 20, color: '#888' }
+        ];
+
+        gems = [
+            { x: 150, y: canvas.height - 160, collected: false },
+            { x: 330, y: canvas.height - 240, collected: false },
+            { x: 120, y: canvas.height - 320, collected: false },
+            { x: 270, y: canvas.height - 410, collected: false }
+        ];
+    }
+    initLevel();
+
+    const keys = { left: false, right: false, jump: false };
+
+    // Кнопки
+    document.getElementById('left-btn').addEventListener('touchstart', () => keys.left = true);
+    document.getElementById('left-btn').addEventListener('touchend', () => keys.left = false);
+    document.getElementById('left-btn').addEventListener('mousedown', () => keys.left = true);
+    document.getElementById('left-btn').addEventListener('mouseup', () => keys.left = false);
+
+    document.getElementById('right-btn').addEventListener('touchstart', () => keys.right = true);
+    document.getElementById('right-btn').addEventListener('touchend', () => keys.right = false);
+    document.getElementById('right-btn').addEventListener('mousedown', () => keys.right = true);
+    document.getElementById('right-btn').addEventListener('mouseup', () => keys.right = false);
+
+    document.getElementById('jump-btn').addEventListener('touchstart', () => jump());
+    document.getElementById('jump-btn').addEventListener('click', () => jump());
+
+    // Свайпи для екрану
+    let touchStartX = 0;
+    let touchStartY = 0;
+    canvas.addEventListener('touchstart', (e) => {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+    });
+
+    canvas.addEventListener('touchmove', (e) => {
+        if(!touchStartX) return;
+        let diffX = e.touches[0].clientX - touchStartX;
+        let diffY = e.touches[0].clientY - touchStartY;
+
+        if (Math.abs(diffX) > Math.abs(diffY)) {
+            if (diffX > 0) { keys.right = true; keys.left = false; }
+            else { keys.left = true; keys.right = false; }
+        } else {
+            if (diffY < -30) { jump(); }
+        }
+    });
+
+    canvas.addEventListener('touchend', () => {
+        keys.left = false;
+        keys.right = false;
+        touchStartX = 0;
+    });
+
+    function jump() {
+        if (player.grounded) {
+            player.vy = player.jumpForce;
+            player.grounded = false;
+        }
+    }
+
+    function toggleShop() {
+        let modal = document.getElementById('shop-modal');
+        modal.style.display = modal.style.display === 'flex' ? 'none' : 'flex';
+    }
+
+    function setSkin(skin) {
+        if(skin === 'pro' && robux >= 10) {
+            robux -= 10;
+            currentSkin = 'pro';
+        } else if(skin === 'hacker' && robux >= 25) {
+            robux -= 25;
+            currentSkin = 'hacker';
+        } else if(skin === 'noob') {
+            currentSkin = 'noob';
+        } else if(skin !== 'noob') {
+            alert('Не вистачає роббаксків!');
+            return;
+        }
+        document.getElementById('robux').innerText = robux;
+        toggleShop();
+    }
+
+    function update() {
+        if (keys.left) player.vx = -player.speed;
+        else if (keys.right) player.vx = player.speed;
+        else player.vx = 0;
+
+        player.vy += player.gravity;
+        player.x += player.vx;
+        player.y += player.vy;
+
+        // Межі екрану
+        if (player.x < 0) player.x = 0;
+        if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+
+        player.grounded = false;
+        platforms.forEach(p => {
+            if (player.x < p.x + p.width &&
+                player.x + player.width > p.x &&
+                player.y + player.height > p.y &&
+                player.y + player.height - player.vy <= p.y) {
+                player.vy = 0;
+                player.y = p.y - player.height;
+                player.grounded = true;
+            }
+        });
+
+        // Збір роббаксків
+        gems.forEach(g => {
+            if (!g.collected &&
+                player.x < g.x + 30 &&
+                player.x + player.width > g.x &&
+                player.y < g.y + 30 &&
+                player.y + player.height > g.y) {
+                g.collected = true;
+                robux += 5;
+                document.getElementById('robux').innerText = robux;
+            }
+        });
+
+        // Перехід на наступний рівень (якщо дійшов до верху)
+        if (player.y < 20) {
+            level++;
+            document.getElementById('level').innerText = level;
+            player.y = canvas.height - 100;
+            initLevel();
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Малюємо платформи (у стилі Роблокс)
+        platforms.forEach(p => {
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, p.width, p.height);
+            ctx.strokeStyle = '#000';
+            ctx.strokeRect(p.x, p.y, p.width, p.height);
+        });
+
+        // Малюємо роббакси (кристали)
+        gems.forEach(g => {
+            if (!g.collected) {
+                ctx.font = '24px Arial';
+                ctx.fillText('⭐', g.x, g.y + 20);
+            }
+        });
+
+        // Малюємо гравця (блоковий стиль Роблокс)
+        if (currentSkin === 'noob') {
+            ctx.fillStyle = '#ffcc00'; // Тіло (жовте)
+            ctx.fillRect(player.x + 5, player.y + 15, 30, 25);
+            ctx.fillStyle = '#0055ff'; // Штани (сині)
+            ctx.fillRect(player.x + 5, player.y + 40, 30, 10);
+            ctx.fillStyle = '#ffcc00'; // Голова
+            ctx.fillRect(player.x + 10, player.y, 20, 15);
+        } else if (currentSkin === 'pro') {
+            ctx.fillStyle = '#ff0033'; 
+            ctx.fillRect(player.x + 5, player.y + 15, 30, 25);
+            ctx.fillStyle = '#111'; 
+            ctx.fillRect(player.x + 5, player.y + 40, 30, 10);
+            ctx.fillStyle = '#ffcc00'; 
+            ctx.fillRect(player.x + 10, player.y, 20, 15);
+            // Окуляри про
+            ctx.fillStyle = '#000';
+            ctx.fillRect(player.x + 12, player.y + 4, 16, 6);
+        } else if (currentSkin === 'hacker') {
+            ctx.fillStyle = '#00ff66'; 
+            ctx.fillRect(player.x + 5, player.y + 15, 30, 25);
+            ctx.fillStyle = '#333'; 
+            ctx.fillRect(player.x + 5, player.y + 40, 30, 10);
+            ctx.fillStyle = '#00ff66'; 
+            ctx.fillRect(player.x + 10, player.y, 20, 15);
+        }
+        
+        // Чорна обводка персонажа для кубічності
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(player.x + 5, player.y, 30, 50);
+    }
+
+    function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    loop();
+</script>
+
+</body>
+</html>
